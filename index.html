@@ -21,18 +21,56 @@
   .urow { display: grid; grid-template-columns: 1fr 58px 58px; gap: 6px; align-items: center; font-size: 13px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
   .urow .bar { height: 6px; } .btn small { opacity: .65; font-size: 11px; }
   body.pick #map { cursor: crosshair; }
+
+  /* ---- the look: worn steel plates with sunken plotting wells. Three variants, chosen in Settings. Only this page is restyled; shared/kit.css is left alone. */
+  body { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+    --scratch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .75' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 5 -3.6'/%3E%3C/filter%3E%3Crect width='420' height='300' filter='url(%23s)'/%3E%3C/svg%3E");
+    --stain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='500'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.2 -.9'/%3E%3C/filter%3E%3Crect width='500' height='500' filter='url(%23t)'/%3E%3C/svg%3E");
+    --pit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.38' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .04 0 0 0 0 .04 0 0 0 0 .04 0 0 0 5 -3.3'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23p)'/%3E%3C/svg%3E");
+    --steel: var(--pit), var(--scratch), var(--grain), var(--stain), linear-gradient(var(--plate), var(--plate2)); }
+  body.dirA.v1 { --plate: #4a5056; --plate2: #2f3338; --panel: #3d4248; --panel2: #4a5056; --well: #0c141d; --line: #050607; --edge: #5f676e; --accent: #e07b3a; --text: #d8d4c6; --dim: #959c9a; --num: #e8bd62; --headbg: linear-gradient(#585d44, #393d2a); --headink: #ebe4c8; --btnbg: linear-gradient(#5a6168, #353a40); --onbg: linear-gradient(#e89455, #b0541d); --onink: #170b03; --lip: rgba(255,255,255,.2); --gridc: rgba(130,170,205,.07); --good: #93b86a; }
+  body.dirA.v2 { --plate: #5a5f48; --plate2: #383c2d; --panel: #474b3a; --panel2: #5a5f48; --well: #121415; --line: #050607; --edge: #6c6f5c; --accent: #d9a93a; --text: #d9d4c0; --dim: #9c9f8b; --num: #e3c067; --headbg: linear-gradient(#2c2f26, #1e201a); --headink: #e6dfc0; --btnbg: linear-gradient(#63675a, #3d4036); --onbg: linear-gradient(#e0b548, #9d7a1e); --onink: #171204; --lip: rgba(255,255,230,.2); --gridc: transparent; --good: #93b86a; }
+  body.dirA.v3 { --plate: #243446; --plate2: #15202c; --panel: #1b2836; --panel2: #243446; --well: #060b11; --line: #050607; --edge: #4d6072; --accent: #e8743a; --text: #cfdbe6; --dim: #7c91a2; --num: #f0a676; --headbg: linear-gradient(90deg, #e8743a 0 4px, #2a3a4c 4px, #18232f); --headink: #e3edf5; --btnbg: linear-gradient(#3d4b5a, #222c37); --onbg: linear-gradient(#ee8a55, #b8501c); --onink: #170a02; --lip: rgba(170,210,245,.2); --gridc: rgba(130,170,205,.08); --good: #7fb7dd; }
+  body.dirA .frame, body.dirA .topbar, body.dirA .ticker { background: var(--steel); background-size: 260px, 420px 300px, 200px, 700px, auto; background-blend-mode: normal, overlay, multiply, soft-light, normal; border: 1px solid #050607; border-radius: 0; }
+  body.dirA .frame { box-shadow: 0 0 0 1px var(--edge), 0 0 0 3px #050607, 0 14px 30px rgba(0,0,0,.75), inset 0 1px 0 var(--lip), inset 0 0 0 1px rgba(0,0,0,.4), inset 0 -18px 30px rgba(0,0,0,.28); }
+  body.dirA .topbar { height: 48px; border-width: 0 0 1px; box-shadow: 0 1px 0 var(--edge), 0 2px 0 #050607, 0 6px 16px rgba(0,0,0,.7), inset 0 1px 0 var(--lip); }
+  body.dirA .ticker { height: 28px; border-width: 1px 0 0; box-shadow: 0 -1px 0 var(--edge), inset 0 1px 0 var(--lip); font: 400 13.5px var(--body); color: var(--text); }
+  .ticker b { background: var(--accent); color: #0b0c0d; padding: 1px 8px; font: 800 12px var(--head); letter-spacing: .14em; text-transform: uppercase; }
+  body.dirA .frame::before, body.dirA .frame::after { top: 9px; width: 11px; height: 11px; background: linear-gradient(35deg, transparent 43%, #1a1b1a 43% 57%, transparent 57%), radial-gradient(circle at 35% 30%, #c9c7bd, #6f706a 60%, #2c2d2a); box-shadow: 0 1px 1px rgba(0,0,0,.9), 0 0 0 1px #0a0b0a; z-index: 1; }
+  body.dirA .frame::before { left: 7px; } body.dirA .frame::after { right: 7px; background: linear-gradient(-62deg, transparent 43%, #1a1b1a 43% 57%, transparent 57%), radial-gradient(circle at 35% 30%, #c9c7bd, #6f706a 60%, #2c2d2a); }
+  body.dirA .army::before, body.dirA .army::after, body.dirA .banner::before, body.dirA .banner::after { display: none; }
+  body.dirA .ph { padding: 8px 26px 7px; background: var(--scratch), var(--grain), var(--headbg); background-size: 420px 300px, 200px, auto; background-blend-mode: overlay, multiply, normal; color: var(--headink); font: 800 17px/1 var(--head); letter-spacing: .14em; border-bottom: 2px solid #050607; box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 1px 0 rgba(255,255,255,.07); text-shadow: 0 1px 0 #000; }
+  body.dirA .dock .pb { margin: 8px; padding: 9px 11px 11px; background: var(--grain), linear-gradient(var(--gridc) 1px, transparent 1px), linear-gradient(90deg, var(--gridc) 1px, transparent 1px), var(--well); background-size: 200px, 22px 22px, 22px 22px, auto; border: 1px solid #050607; box-shadow: inset 0 3px 8px rgba(0,0,0,.85), 0 1px 0 var(--lip); }
+  body.dirA .btn, body.dirA .grip { background: var(--grain), var(--btnbg); background-size: 200px, auto; background-blend-mode: multiply, normal; color: var(--text); border: 1px solid #050607; border-radius: 0; box-shadow: inset 0 1px 0 var(--lip), inset 0 -2px 0 rgba(0,0,0,.4), 0 1px 2px rgba(0,0,0,.7); letter-spacing: .09em; text-shadow: 0 1px 0 rgba(0,0,0,.8); }
+  body.dirA .btn:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.7); }
+  body.dirA .btn.on { background: var(--grain), var(--onbg); background-size: 200px, auto; color: var(--onink); text-shadow: 0 1px 0 rgba(255,255,255,.25); }
+  body.dirA .clock .date { font: 800 17px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; color: var(--num); background: var(--well); padding: 6px 12px; border: 1px solid #050607; box-shadow: inset 0 3px 6px rgba(0,0,0,.9), 0 1px 0 var(--lip); }
+  body.dirA .topbar .who b { color: var(--headink); letter-spacing: .12em; text-shadow: 0 1px 0 #000; }
+  body.dirA .stat { border-right: 1px solid #050607; box-shadow: 1px 0 0 rgba(255,255,255,.07); } body.dirA .stat b { color: var(--num); } body.dirA .stat svg { stroke: var(--dim); } .stat i { font: 600 11px var(--head); letter-spacing: .1em; text-transform: uppercase; }
+  body.dirA .bar { background: #050607; border: 0; box-shadow: 0 1px 0 rgba(255,255,255,.07); } body.dirA .bar > i { background: linear-gradient(var(--num), color-mix(in srgb, var(--num) 60%, #000)); } body.dirA .bar.good > i { background: linear-gradient(var(--good), color-mix(in srgb, var(--good) 60%, #000)); }
+  body.dirA .opt { background: var(--grain), var(--btnbg); background-size: 200px, auto; background-blend-mode: multiply, normal; border: 1px solid #050607; border-left: 3px solid var(--accent); box-shadow: inset 0 1px 0 var(--lip), 0 1px 2px rgba(0,0,0,.7); } .opt.on { outline: 2px solid var(--accent); background: var(--well) !important; }
+  .army h5 { color: var(--headink); letter-spacing: .12em; text-shadow: 0 1px 0 #000; }
+  #tip { background: var(--grain), linear-gradient(#0c0f12, #07090b) !important; border: 1px solid #050607 !important; box-shadow: 0 0 0 1px var(--edge), 0 10px 22px rgba(0,0,0,.8) !important; color: var(--text) !important; border-radius: 0 !important; }
+  .mapfx { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: var(--grain), var(--stain), radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0,0,0,.5)); background-size: 200px, 900px, auto; mix-blend-mode: multiply; opacity: .55; }
+  #set { position: fixed; z-index: 60; top: 62px; left: 50%; transform: translateX(-50%); width: 400px; display: none; } #set .pb { padding: 10px 14px 12px; }
+  #set .seg { display: flex; gap: 4px; margin: 3px 0 10px; } #set .seg .btn { flex: 1; padding: 6px 4px; font-size: 13px; } #set label { font: 600 11px var(--head); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 </style>
 </head>
-<body class="dirA">
+<body class="dirA v1">
 <canvas id="map"></canvas>
+<div class="mapfx"></div>
 <div class="topbar grainbg"><div class="who" id="who"></div><div class="stats" id="stats"></div>
   <div class="clock"><button class="btn sq" id="bPause" data-tip="Pause or resume (Space)">II</button><div class="date" id="date"></div>
   <button class="btn sq" data-s="1" data-tip="About one day a second">1</button><button class="btn sq" data-s="2" data-tip="About two and a half days a second">2</button><button class="btn sq" data-s="3" data-tip="About six days a second">3</button>
-  <button class="btn" id="bBarr" data-tip="<b>Barrage</b> (B)<br>Press, then click an enemy-held cell next to your line. The divisions in it lose up to 30 readiness (less each when the cell is crowded) and most of their digging-in. You hold up to six and get one back every four days. Fire it just before an attack goes in.">Barrage</button><button class="btn" id="bNew" data-tip="Start again: pick a war and a side">New</button></div></div>
+  <button class="btn" id="bBarr" data-tip="<b>Barrage</b> (B)<br>Press, then click an enemy-held cell next to your line. The divisions in it lose up to 30 readiness (less each when the cell is crowded) and most of their digging-in. You hold up to six and get one back every four days. Fire it just before an attack goes in.">Barrage</button><button class="btn" id="bNew" data-tip="Start again: pick a war and a side">New</button><button class="btn" id="bSet" data-tip="Settings: the look of the interface and the map">Settings</button></div></div>
 <div class="dock right shut" id="dr"><button class="grip" data-tip="Fold this dock away" onclick="dr.classList.toggle('shut')">&#9654;</button>
   <div class="frame grainbg"><div class="ph"><span id="rtitle">Selection</span></div><div class="pb" id="rbody"></div></div></div>
 <div class="armies" id="armies"></div>
 <div class="frame grainbg banner" id="banner"></div>
+<div class="frame grainbg" id="set"><div class="ph"><span>Settings</span><span class="sp"></span><button data-set="close">&#10005;</button></div><div class="pb">
+  <label>Interface look</label><div class="seg"><button class="btn" data-set="look" data-v="v1" data-tip="Grey steel, olive headers, dark blue wells, orange for what is switched on.">Steel</button><button class="btn" data-set="look" data-v="v2" data-tip="Olive-drab field paint with black headers and amber markings.">Field paint</button><button class="btn" data-set="look" data-v="v3" data-tip="Dark blue plates for playing at night, with an orange accent.">Night</button></div>
+  <label>Country colours on the map</label><div class="seg"><button class="btn" data-set="tint" data-v="0.42">Strong</button><button class="btn" data-set="tint" data-v="0.26">Light</button><button class="btn" data-set="tint" data-v="0.1">Terrain only</button></div>
+  <label>Cell grid</label><div class="seg" style="margin-bottom:0"><button class="btn" data-set="grid" data-v="1">Shown</button><button class="btn" data-set="grid" data-v="0">Hidden</button></div></div></div>
 <div class="ticker"><b>Staff diary</b><span id="tick"></span></div>
 <div class="start" id="start"></div>
 
@@ -84,6 +122,7 @@ const TERR = { plain: { n: 'Open steppe', d: 1, m: 1 }, forest: { n: 'Forest', d
 const RANK = [1, 1, 0.7, 0.5, 0.35, 0.25], STACK = 4;
 const META = { UA: ['Ukraine', [96, 128, 176]], RU: ['Russia', [158, 82, 70]], BY: ['Belarus', [120, 132, 92]], N: ['a neutral state', [118, 114, 104]], BL: ['the Blue Republic', [84, 124, 180]], RD: ['the Red Union', [168, 78, 64]], GR: ['the Green League', [98, 140, 84]] };
 const NAME = (t) => META[t][0], CSS = (t, a) => `rgba(${META[t][1]},${a === undefined ? 1 : a})`;
+const PLATE = (t) => `rgb(${META[t][1].map((v) => Math.round(v * 0.78))})`; // counters are dull painted plates, a shade darker than the map colour
 const hostile = (a, b) => !!G.war[a + '|' + b];
 const passable = (side, n) => G.own[n] === side || hostile(side, G.own[n]);
 const foesIn = (n, side) => G.at[n].filter((u) => !u.dead && hostile(u.side, side) && !u.retreat);
@@ -360,7 +399,7 @@ document.addEventListener('click', (e) => {
 });
 addEventListener('keydown', (e) => { if (!G) return;
   if (e.code === 'Space') { e.preventDefault(); G.paused = !G.paused; } else if ('123'.includes(e.key)) { G.speed = +e.key; G.paused = false; }
-  else if (e.key === 'Escape') { G.sel.clear(); G.pick = -1; G.aim = false; } else if (e.key === 'b' || e.key === 'B') { G.aim = !G.aim && !G.over; G.pick = -1; } else if (e.key === 'h' || e.key === 'H') G.units.forEach((u) => { if (G.sel.has(u.id) && !u.retreat) { u.path = []; u.fight = -1; u.manual = false; } }); else return; G.forceUI = true; ui(); });
+  else if (e.key === 'Escape') { G.sel.clear(); G.pick = -1; G.aim = false; $('set').style.display = 'none'; } else if (e.key === 'b' || e.key === 'B') { G.aim = !G.aim && !G.over; G.pick = -1; } else if (e.key === 'h' || e.key === 'H') G.units.forEach((u) => { if (G.sel.has(u.id) && !u.retreat) { u.path = []; u.fight = -1; u.manual = false; } }); else return; G.forceUI = true; ui(); });
 
 /* ---- the map */
 function paths() { const P = { fill: {}, front: new Path2D(), border: new Path2D(), cut: new Path2D() };
@@ -370,9 +409,9 @@ function paths() { const P = { fill: {}, front: new Path2D(), border: new Path2D
 function overlay(g, cam) {
   if (!G) return; const P = G.paths || paths(), z = cam.z, [ox, oy] = cam.s(0, 0), now = performance.now(), halo = 'rgba(8,10,11,.85)';
   g.save(); g.translate(ox, oy); g.scale(z, z); g.lineJoin = g.lineCap = 'round';
-  for (const t in P.fill) { g.fillStyle = CSS(t, G.sides[t] ? 0.42 : 0.3); g.fill(P.fill[t]); }
+  for (const t in P.fill) { g.fillStyle = CSS(t, SET.tint * (G.sides[t] ? 1 : 0.7)); g.fill(P.fill[t]); }
   g.fillStyle = `rgba(255,50,30,${0.26 + 0.08 * Math.sin(now / 300)})`; g.fill(P.cut);
-  g.strokeStyle = 'rgba(10,12,12,.16)'; g.lineWidth = 0.8 / z; g.stroke(GRIDPATH);
+  if (SET.grid) { g.strokeStyle = 'rgba(10,12,12,.16)'; g.lineWidth = 0.8 / z; g.stroke(GRIDPATH); }
   g.strokeStyle = 'rgba(12,12,10,.8)'; g.lineWidth = 2.2 / z; g.stroke(P.border);
   g.strokeStyle = 'rgba(10,10,8,.9)'; g.lineWidth = 6.5 / z; g.stroke(P.front); g.strokeStyle = '#efe3b6'; g.lineWidth = 3 / z; g.stroke(P.front);
   for (const k in G.battles) { const b = G.battles[k], c = C[b.n]; g.beginPath(); g.moveTo(c.poly[0][0], c.poly[0][1]); for (let q = 1; q < 6; q++) g.lineTo(c.poly[q][0], c.poly[q][1]); g.closePath(); g.fillStyle = `rgba(255,120,60,${0.22 + 0.12 * Math.sin(now / 140)})`; g.fill(); }
@@ -394,7 +433,7 @@ function overlay(g, cam) {
     if (u.path.length && u.fight < 0 && u.prog > 0) { const q = S(u.path[0]); x += (q[0] - x) * u.prog; y += (q[1] - y) * u.prog; key = 'm' + u.id; } else if (u.fight >= 0) { const q = S(u.fight), w = 0.2 + 0.05 * Math.sin(now / 120 + u.id); x += (q[0] - x) * w; y += (q[1] - y) * w; key = 'f' + u.at + u.side + u.type + u.fight; }
     (groups[key] = groups[key] || { x, y, us: [] }).us.push(u); }
   for (const k in groups) { const gr = groups[k], u = gr.us[0], x = gr.x + (u.type === 'arm' ? cw * 0.3 : -cw * 0.12), y = gr.y + (u.type === 'arm' ? ch * 0.45 : -ch * 0.1), n = gr.us.length, picked = gr.us.some((v) => G.sel.has(v.id)), str = gr.us.reduce((q, v) => q + v.str, 0) / n, org = gr.us.reduce((q, v) => q + v.org, 0) / n;
-    g.fillStyle = CSS(u.side); g.fillRect(x - cw / 2, y - ch / 2, cw, ch); g.strokeStyle = picked ? '#f6e3a1' : '#0a0c0d'; g.lineWidth = picked ? 2.6 : 1.4; g.strokeRect(x - cw / 2, y - ch / 2, cw, ch);
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - cw / 2 + 1.5, y - ch / 2 + 2.5, cw, ch); g.fillStyle = PLATE(u.side); g.fillRect(x - cw / 2, y - ch / 2, cw, ch); g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x - cw / 2, y - ch / 2, cw, 1.5); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x - cw / 2, y, cw, ch / 2); g.strokeStyle = picked ? '#f6e3a1' : '#0a0c0d'; g.lineWidth = picked ? 2.6 : 1.4; g.strokeRect(x - cw / 2, y - ch / 2, cw, ch);
     if (cw > 18) { g.strokeStyle = 'rgba(255,248,225,.9)'; g.lineWidth = 1.3; g.beginPath(); if (u.type === 'inf') { g.moveTo(x - cw / 2 + 3, y - ch / 2 + 3); g.lineTo(x + cw / 2 - 3, y + ch / 2 - 5); g.moveTo(x + cw / 2 - 3, y - ch / 2 + 3); g.lineTo(x - cw / 2 + 3, y + ch / 2 - 5); } else g.ellipse(x, y - 1, cw / 2 - 5, ch / 2 - 5, 0, 0, 7); g.stroke(); }
     g.fillStyle = '#101213'; g.fillRect(x - cw / 2, y + ch / 2 - 3, cw, 3); g.fillStyle = org < 30 ? '#ff6a55' : '#9fdc8f'; g.fillRect(x - cw / 2, y + ch / 2 - 3, cw * org / 100, 3);
     g.fillStyle = '#101213'; g.fillRect(x - cw / 2 - 3, y - ch / 2, 3, ch); g.fillStyle = '#f0d58a'; g.fillRect(x - cw / 2 - 3, y + ch / 2 - ch * str / 100, 3, ch * str / 100);
@@ -445,7 +484,14 @@ function startScreen() {
     $('go').onclick = () => { const [s, me] = pick.split(':'); $('start').style.display = 'none'; newGame(s, me, (Math.random() * 1e9) | 0); const f = G.front[me]; $('dr').classList.remove('shut'); if (f.length) { M.cam.x = f.reduce((q, c) => q + C[c].x, 0) / f.length; M.cam.y = f.reduce((q, c) => q + C[c].y, 0) / f.length; M.cam.z = 1.25; M.cam.fit(); } G.forceUI = true; ui(); }; };
   draw();
 }
-M = TH.mount($('map'), Object.assign({}, TH.PAL.staff, { tint: 0 }), () => TH.nodes.map(() => 'N'), overlay);
+const GROUND = { sea: [40, 62, 78], sea2: [22, 36, 50], steppe: [146, 150, 104], forest: [74, 98, 66], dry: [178, 160, 116], hill: [160, 146, 120], relief: 1.7, grain: 0.16, tint: 0, side: TH.PAL.staff.side, coast: [8, 12, 14], border: [14, 12, 10], front: [232, 220, 176], river: '#27404e', riverEdge: 'rgba(6,10,12,.75)' };
+const SET = Object.assign({ look: 'v1', tint: 0.26, grid: 1 }, (() => { try { return JSON.parse(localStorage.getItem('war2.settings')) || {}; } catch (e) { return {}; } })());
+function applySet() { document.body.classList.remove('v1', 'v2', 'v3'); document.body.classList.add(['v1', 'v2', 'v3'].includes(SET.look) ? SET.look : 'v1');
+  document.querySelectorAll('[data-set][data-v]').forEach((b) => b.classList.toggle('on', String(SET[b.dataset.set]) === b.dataset.v));
+  try { localStorage.setItem('war2.settings', JSON.stringify(SET)); } catch (e) { /* private browsing: the choice just does not last */ } if (M) M.redraw(); }
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-set]'), box = $('set'); if (e.target.closest('#bSet')) { box.style.display = box.style.display === 'block' ? 'none' : 'block'; return; } if (!b) return;
+  if (b.dataset.set === 'close') { box.style.display = 'none'; return; } SET[b.dataset.set] = b.dataset.set === 'look' ? b.dataset.v : +b.dataset.v; applySet(); });
+M = TH.mount($('map'), GROUND, () => TH.nodes.map(() => 'N'), overlay);
 let box = null; // Shift and drag draws a box; everything of yours inside it is selected
 $('map').addEventListener('pointerdown', (e) => { if (G && e.shiftKey) { e.stopImmediatePropagation(); box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY }; $('map').setPointerCapture(e.pointerId); } }, true);
 $('map').addEventListener('pointermove', (e) => { if (box) { e.stopImmediatePropagation(); box.x1 = e.clientX; box.y1 = e.clientY; G.box = box; M.redraw(); } }, true);
@@ -453,6 +499,7 @@ $('map').addEventListener('pointerup', (e) => { if (!box) return; e.stopImmediat
   if (Math.abs(b.x1 - b.x0) + Math.abs(b.y1 - b.y0) < 8) { M.cam.moved = false; return mapClick(e); }
   for (const h of G.hit || []) if (h.side === G.me && h.x >= Math.min(b.x0, b.x1) && h.x <= Math.max(b.x0, b.x1) && h.y >= Math.min(b.y0, b.y1) && h.y <= Math.max(b.y0, b.y1)) h.us.forEach((u) => G.sel.add(u.id));
   G.info = -1; if (G.sel.size) $('dr').classList.remove('shut'); G.forceUI = true; ui(); }, true);
+applySet();
 $('map').addEventListener('pointerup', mapClick); $('map').addEventListener('pointermove', mapHover); $('map').addEventListener('pointerleave', () => Kit.tip(null));
 let acc = 0, last = performance.now();
 function loop() { const now = performance.now(), dt = Math.min(200, now - last); last = now; if (!G) return;
