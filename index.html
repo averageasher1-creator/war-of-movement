@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft A2: the war of movement</title>
+<link rel="stylesheet" href="shared/kit.css">
+<style>
+  .start { position: fixed; inset: 0; z-index: 80; background: rgba(6,8,9,.82); display: grid; place-items: center; overflow: auto; }
+  .start .frame { width: min(900px, 94vw); }
+  .start h1 { font: 800 44px/1 var(--head); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .pick .opt b { font: 800 20px var(--head); text-transform: uppercase; letter-spacing: .05em; display: block; }
+  .opt.on { outline: 2px solid var(--accent); background: #3a4143; }
+  .how { columns: 2; column-gap: 26px; font-size: 14.5px; line-height: 1.45; margin: 10px 0 0; padding-left: 18px; } .how li { break-inside: avoid; margin-bottom: 5px; }
+  .armies { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 30; display: flex; gap: 6px; align-items: flex-end; max-width: 98vw; }
+  .army { width: 250px; padding: 6px 8px 7px; } .army.sel { outline: 2px solid var(--accent); }
+  .army h5 { font: 800 15px var(--head); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 2px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .army .seg { display: flex; gap: 2px; margin-top: 5px; } .army .seg .btn { flex: 1; font-size: 11.5px; padding: 3px 0; margin: 0; }
+  .banner { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 36; padding: 9px 16px; display: none; gap: 12px; align-items: center; font-weight: 600; }
+  .urow { display: grid; grid-template-columns: 1fr 58px 58px; gap: 6px; align-items: center; font-size: 13px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .urow .bar { height: 6px; } .btn small { opacity: .65; font-size: 11px; }
+  body.pick #map { cursor: crosshair; }
+</style>
+</head>
+<body class="dirA">
+<canvas id="map"></canvas>
+<div class="topbar grainbg"><div class="who" id="who"></div><div class="stats" id="stats"></div>
+  <div class="clock"><button class="btn sq" id="bPause" data-tip="Pause or resume (Space)">II</button><div class="date" id="date"></div>
+  <button class="btn sq" data-s="1" data-tip="About one day a second">1</button><button class="btn sq" data-s="2" data-tip="About two and a half days a second">2</button><button class="btn sq" data-s="3" data-tip="About six days a second">3</button>
+  <button class="btn" id="bBarr" data-tip="<b>Barrage</b> (B)<br>Press, then click an enemy-held cell next to your line. The divisions in it lose up to 30 readiness (less each when the cell is crowded) and most of their digging-in. You hold up to six and get one back every four days. Fire it just before an attack goes in.">Barrage</button><button class="btn" id="bNew" data-tip="Start again: pick a war and a side">New</button></div></div>
+<div class="dock right shut" id="dr"><button class="grip" data-tip="Fold this dock away" onclick="dr.classList.toggle('shut')">&#9654;</button>
+  <div class="frame grainbg"><div class="ph"><span id="rtitle">Selection</span></div><div class="pb" id="rbody"></div></div></div>
+<div class="armies" id="armies"></div>
+<div class="frame grainbg banner" id="banner"></div>
+<div class="ticker"><b>Staff diary</b><span id="tick"></span></div>
+<div class="start" id="start"></div>
+
+<script src="shared/kit.js"></script>
+<script src="shared/theatre.js"></script>
+<script>
+'use strict';
+/* Draft A2. A war of movement: divisions on a fine map, a front line that bends, pockets that close.
+   The engine below knows nothing about this theatre. It takes cells with neighbours, countries, a list of who is at war with whom,
+   and units; every rule is written against those. ?selftest runs it on random maps of invented states to prove that. */
+const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let rnd = Math.random, G = null, M = null;
+function seeded(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const DAY0 = Date.UTC(2027, 0, 9), END = 365;
+const date = (d) => new Date(DAY0 + Math.floor(d) * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const short = (d) => new Date(DAY0 + Math.floor(d) * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/* ---------------------------------------------------------------- the map: small cells laid over the theatre, made once */
+const BASE = TH.base(), W = TH.W, H = TH.H; for (let i = 0; i < BASE.edge.length; i++) if (BASE.edge[i] === 1) BASE.edge[i] = 0; // the old coarse sector lines are not this draft's map
+const SP = 46, RH = SP * 0.866, CTAG = ['', 'UA', 'RU', 'BY', 'N'];
+const h2 = (a, b) => { let h = Math.imul(a + 7, 374761393) ^ Math.imul(b + 13, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const seedAt = (r, c) => [(c + (r & 1 ? 0.5 : 0)) * SP + (h2(r, c) - 0.5) * SP * 0.5, r * RH + (h2(c, r + 99) - 0.5) * SP * 0.5];
+const DIRS = [[[0, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]], [[0, 1], [1, 1], [1, 0], [0, -1], [-1, 0], [-1, 1]]]; // E SE SW W NW NE, for even rows and for odd
+const C = [], GRID = {};
+for (let r = 0; r * RH < H + RH; r++) for (let c = 0; c * SP < W + SP; c++) {
+  const [x, y] = seedAt(r, c); if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) continue;
+  const k = BASE.country[Math.round(y) * W + Math.round(x)]; if (!k) continue;
+  GRID[r + ',' + c] = C.length; C.push({ i: C.length, r, c, x, y, tag0: CTAG[k], nb: [], e: [], riv: [], poly: [], city: null, terr: 'plain', h: BASE.h[Math.round(y) * W + Math.round(x)] });
+}
+const cross = (a, b, c, d) => { const o = (p, q, s) => (q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
+const RIV = []; for (const rv of TH.rivers) for (let k = 0; k + 3 < rv.p.length; k += 2) RIV.push([[TH.x(rv.p[k]), TH.y(rv.p[k + 1])], [TH.x(rv.p[k + 2]), TH.y(rv.p[k + 3])]]);
+for (const cell of C) { // a cell's shape comes from its six grid neighbours, so two neighbours always share an edge exactly
+  const P = DIRS[cell.r & 1].map((d) => seedAt(cell.r + d[0], cell.c + d[1]));
+  for (let k = 0; k < 6; k++) { const a = P[k], b = P[(k + 1) % 6]; cell.poly.push([(cell.x + a[0] + b[0]) / 3, (cell.y + a[1] + b[1]) / 3]); }
+  DIRS[cell.r & 1].forEach((d, k) => { const j = GRID[(cell.r + d[0]) + ',' + (cell.c + d[1])]; if (j === undefined) return;
+    cell.nb.push(j); cell.e.push([cell.poly[(k + 5) % 6], cell.poly[k]]); cell.riv.push(RIV.some((s) => cross([cell.x, cell.y], [C[j].x, C[j].y], s[0], s[1]))); });
+}
+{ const hs = C.map((c) => c.h).sort((a, b) => a - b), cut = hs[Math.floor(hs.length * 0.88)], PY = 111 / TH.kmPerPx;
+  for (const c of C) { const lat = TH.bbox.lat1 - c.y / PY; if (c.h > cut) c.terr = 'hills'; else if (lat > 49.5 && h2(c.r >> 1, (c.c >> 1) + 31) > 0.52) c.terr = 'forest'; }
+  for (const n of TH.nodes) { let b = -1, bd = 1e9; for (const c of C) { const d = (c.x - n.x) ** 2 + (c.y - n.y) ** 2; if (d < bd) { bd = d; b = c.i; } }
+    if (b >= 0 && (!C[b].city || n.big)) { C[b].city = { name: n.name, big: !!n.big, src: !!n.src, node: n.i }; C[b].terr = n.big ? 'city' : 'town'; n.cell = b; } } }
+const GRIDPATH = new Path2D(); for (const c of C) c.nb.forEach((j, k) => { if (j > c.i) { GRIDPATH.moveTo(c.e[k][0][0], c.e[k][0][1]); GRIDPATH.lineTo(c.e[k][1][0], c.e[k][1][1]); } });
+const cellAt = (wx, wy) => { let b = -1, bd = SP * SP; for (const c of C) { const d = (c.x - wx) ** 2 + (c.y - wy) ** 2; if (d < bd) { bd = d; b = c.i; } } return b; };
+const gdist = (a, b) => Math.hypot(C[a].x - C[b].x, C[a].y - C[b].y) / SP;
+
+/* ---------------------------------------------------------------- rules */
+const TYPE = { inf: { n: 'Infantry', atk: 1, def: 1.5, sp: 0.9 }, arm: { n: 'Armour', atk: 2.3, def: 1.1, sp: 2.1 } };
+const TERR = { plain: { n: 'Open steppe', d: 1, m: 1 }, forest: { n: 'Forest', d: 1.25, m: 1.4 }, hills: { n: 'Hills', d: 1.35, m: 1.5 }, town: { n: 'Town', d: 1.2, m: 1 }, city: { n: 'City', d: 1.55, m: 1.1 } };
+const RANK = [1, 1, 0.7, 0.5, 0.35, 0.25], STACK = 4;
+const META = { UA: ['Ukraine', [96, 128, 176]], RU: ['Russia', [158, 82, 70]], BY: ['Belarus', [120, 132, 92]], N: ['a neutral state', [118, 114, 104]], BL: ['the Blue Republic', [84, 124, 180]], RD: ['the Red Union', [168, 78, 64]], GR: ['the Green League', [98, 140, 84]] };
+const NAME = (t) => META[t][0], CSS = (t, a) => `rgba(${META[t][1]},${a === undefined ? 1 : a})`;
+const hostile = (a, b) => !!G.war[a + '|' + b];
+const passable = (side, n) => G.own[n] === side || hostile(side, G.own[n]);
+const foesIn = (n, side) => G.at[n].filter((u) => !u.dead && hostile(u.side, side) && !u.retreat);
+const near2 = (n, side) => C[n].nb.some((j) => foesIn(j, side).length); // an enemy division stands next to this cell
+const friendsIn = (n, side) => G.at[n].filter((u) => !u.dead && u.side === side).length;
+function say(t, k) { G.diary.unshift({ d: G.day, t, k }); if (G.diary.length > 60) G.diary.pop(); }
+function fx(n, txt, col) { if (!G.auto && G.fx.length < 30) G.fx.push({ n, txt, col, t: performance.now() }); }
+const ord = (k) => k + (k % 100 > 10 && k % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][k % 10] || 'th');
+
+function newGame(scn, me, seed, auto) {
+  rnd = seeded(seed);
+  G = { t: 0, day: 0, scn, me, auto: !!auto, own: [], sides: {}, war: {}, units: [], armies: [], at: C.map(() => []), sel: new Set(), diary: [], fx: [], battles: {}, breach: [], hub: {}, died: {}, won: {}, paused: true, speed: 1, over: null, pick: -1, info: -1, hov: -1, dirty: true, uid: 0, sup: {}, front: {}, vp0: {} };
+  const side = (tag, o) => (G.sides[tag] = Object.assign({ tag, ai: auto || tag !== me, bold: rnd(), q: 1, src: [], lost: 0, killed: 0, n: { inf: 0, arm: 0 }, spawn: 12, next: 12, alive: true, shells: 3 }, o));
+  const atWar = (a, b) => { G.war[a + '|' + b] = G.war[b + '|' + a] = 1; };
+  if (scn === 'ua') {
+    for (const c of C) { const p = TH.provAt(c.x, c.y); G.own[c.i] = p >= 0 ? TH.nodes[p].c : c.tag0; }
+    side('UA', { q: 1.12, spawn: 12 }); side('RU', { q: 0.95, spawn: 10 }); atWar('UA', 'RU');
+    
+  } else { // invented states on the same land: random borders, random wars. This is what the self-check plays.
+    const tags = ['BL', 'RD', 'GR'], caps = []; let guard = 0;
+    while (caps.length < 3 && guard++ < 4000) { const c = C[Math.floor(rnd() * C.length)]; if (caps.every((k) => gdist(k, c.i) > 9)) caps.push(c.i); }
+    let q = caps.map((c, k) => { G.own[c] = tags[k]; return c; });
+    while (q.length) { const nq = []; for (const i of q) for (const j of C[i].nb) if (G.own[j] === undefined && rnd() < 0.8) { G.own[j] = G.own[i]; nq.push(j); } else if (G.own[j] === undefined) nq.push(i); q = [...new Set(nq)]; }
+    for (const c of C) if (G.own[c.i] === undefined) G.own[c.i] = 'GR';
+    tags.forEach((t, k) => side(t, { q: 0.9 + rnd() * 0.3, spawn: 9 + Math.floor(rnd() * 6), src: [caps[k]] }));
+    atWar('BL', 'RD'); if (rnd() < 0.5) atWar('GR', 'RD'); if (rnd() < 0.3) atWar('GR', 'BL');
+  }
+  for (const c of C) { const s = G.sides[G.own[c.i]]; if (s && c.city && (c.city.big || (scn === 'ua' && c.city.src)) && !s.src.includes(c.i)) s.src.push(c.i); } // every big city a country starts with is a depot
+  G.sov = G.own.slice(); index(); fronts();
+  for (const tag in G.sides) { // an army for each third of the front, one division on every front cell and some to spare, armour behind
+    const s = G.sides[tag], F = G.front[tag]; if (!F.length) continue;
+    const cx = s.src.length ? C[s.src[0]].x : 0, cy = s.src.length ? C[s.src[0]].y : 0, ang = F.map((c) => [Math.atan2(C[c].y - cy, C[c].x - cx), c]).sort((a, b) => a[0] - b[0]);
+    let gap = 0, gi = 0; ang.forEach((a, k) => { const d = (ang[(k + 1) % ang.length][0] - a[0] + 2 * Math.PI) % (2 * Math.PI); if (d > gap) { gap = d; gi = k + 1; } });
+    const ordF = ang.slice(gi).concat(ang.slice(0, gi)).map((a) => a[1]), na = F.length > 18 ? 3 : F.length > 8 ? 2 : 1;
+    for (let k = 0; k < na; k++) { const part = ordF.slice(Math.floor(k * ordF.length / na), Math.floor((k + 1) * ordF.length / na)), a = { id: G.armies.length, side: tag, name: ord(k + 1) + ' Army', order: 'hold', obj: -1, mode: 1, since: 0, tgt: -1, bad: {}, wait: 0, note: '', think: 3 + rnd() * 10, ax: 0, ay: 0, front: part, took: 0 };
+      a.ax = part.reduce((q, c) => q + C[c].x, 0) / part.length; a.ay = part.reduce((q, c) => q + C[c].y, 0) / part.length; G.armies.push(a);
+      const mult = scn === 'ua' ? (tag === 'RU' ? 1.2 : 1.1) : 1 + rnd() * 0.35, nInf = Math.round(part.length * mult), nArm = Math.max(1, Math.round(part.length * (scn === 'ua' && tag === 'RU' ? 0.17 : 0.13)));
+      for (let n = 0; n < nInf; n++) spawn(tag, 'inf', part[n < part.length ? n : Math.floor(rnd() * part.length)], a.id, 1);
+      for (let n = 0; n < nArm; n++) { const f = part[Math.floor(rnd() * part.length)], back = C[f].nb.filter((j) => G.own[j] === tag && !F.includes(j)); spawn(tag, 'arm', back.length ? back[Math.floor(rnd() * back.length)] : f, a.id, 0); } }
+  }
+  index(); supply(); for (const tag in G.sides) G.vp0[tag] = vp(tag);
+  say(scn === 'ua' ? 'The holiday truces ended on 8 January.' : `War: ${Object.keys(G.war).filter((k) => k.split('|')[0] < k.split('|')[1]).map((k) => k.split('|').map(NAME).join(' against ')).join('; ')}.`);
+  return G;
+}
+function spawn(side, type, cell, army, dig) { const s = G.sides[side], u = { id: G.uid++, side, type, army, at: cell, str: 100, org: 100, path: [], prog: 0, dig, manual: false, pin: false, goal: -1, fight: -1, retreat: false, sup: 2, spent: 0, dead: false, xp: G.t ? 0 : 15 + Math.floor(rnd() * 30), name: ord(++s.n[type]) + (type === 'inf' ? ' Infantry' : ' Armoured') }; G.units.push(u); G.at[cell].push(u); return u; }
+function index() { for (const a of G.at) a.length = 0; G.units = G.units.filter((u) => !u.dead); for (const u of G.units) G.at[u.at].push(u); }
+const vp = (tag) => C.reduce((q, c) => q + (c.city && G.own[c.i] === tag ? (c.city.big ? 3 : 1) : 0), 0);
+function fronts() { for (const tag in G.sides) G.front[tag] = []; for (const c of C) { const o = G.own[c.i]; if (G.front[o] && c.nb.some((j) => hostile(o, G.own[j]))) G.front[o].push(c.i); } }
+
+/* ---- supply: a side's cells joined to one of its depots are fed; big cities relay it. Past 12 cells from a relay it thins, past 20 it is poor. */
+function supply() {
+  for (const tag in G.sides) { const s = G.sides[tag], conn = new Uint8Array(C.length), dist = new Int32Array(C.length).fill(-1); let q = s.src.filter((c) => G.own[c] === tag); q.forEach((c) => (conn[c] = 1));
+    const hubs = q.slice(); while (q.length) { const nq = []; for (const i of q) for (const j of C[i].nb) if (!conn[j] && G.own[j] === tag) { conn[j] = 1; nq.push(j); if (C[j].city && C[j].city.big && !(G.hub[j] > G.day)) hubs.push(j); } q = nq; }
+    q = hubs; q.forEach((c) => (dist[c] = 0)); while (q.length) { const nq = []; for (const i of q) for (const j of C[i].nb) if (dist[j] < 0 && conn[j]) { dist[j] = dist[i] + 1; nq.push(j); } q = nq; }
+    G.sup[tag] = dist; s.alive = s.alive && (hubs.length > 0 || G.units.some((u) => u.side === tag)); }
+  for (const u of G.units) { const d = G.sup[u.side][u.at]; u.sup = d < 0 ? 0 : d <= 9 ? 2 : d <= 15 ? 1.5 : 1; }
+}
+const supF = (u) => (u.sup === 2 ? 1 : u.sup === 1.5 ? 0.8 : u.sup === 1 ? 0.6 : 0.4);
+
+/* ---- fighting */
+function atkOf(u, n) { const j = C[u.at].nb.indexOf(n); return TYPE[u.type].atk * (1 + 0.002 * u.xp) * G.sides[u.side].q * u.str / 100 * (0.4 + 0.006 * u.org) * supF(u) * (u.type === 'arm' && TERR[C[n].terr].d > 1.1 ? 0.6 : 1) * (j >= 0 && C[u.at].riv[j] ? 0.65 : 1); }
+function defOf(u) { return TYPE[u.type].def * (1 + 0.002 * u.xp) * G.sides[u.side].q * u.str / 100 * (0.5 + 0.005 * u.org) * supF(u) * TERR[C[u.at].terr].d * (1 + 0.7 * u.dig) * (G.sov[u.at] === u.side ? 1.15 : 1); } // dug in, and on its own country's soil
+const total = (arr) => arr.sort((a, b) => b - a).reduce((s, v, k) => s + v * (RANK[k] || 0.2), 0); // only so many can fight on one cell at once
+function oddsAt(n, atts) { const defs = foesIn(n, atts[0].side), A = total(atts.map((u) => atkOf(u, n))) * (1 + 0.12 * Math.min(4, new Set(atts.map((u) => u.at)).size - 1)), D = total(defs.map(defOf)); return { r: D > 0 ? A / D : 99, defs }; }
+function destroy(u, why) { if (u.dead) return; u.dead = true; G.sides[u.side].lost++; G.died[why] = (G.died[why] || 0) + 1; G.sel.delete(u.id); if (why) { say(`${NAME(u.side)}: the ${u.name} is ${why} near ${near(u.at)}.`, u.side); fx(u.at, why === 'encircled and destroyed' ? 'DESTROYED' : 'LOST', u.side === G.me ? '#ff6a55' : '#8fd08a'); } }
+const near = (n) => { let b = '', bd = 1e9; for (const c of C) if (c.city) { const d = gdist(n, c.i); if (d < bd) { bd = d; b = c.city.name; } } return b; };
+function retreat(u, from) { // back to a cell of its own with no enemy in it, as far from the attack as it can get; with none, it is finished
+  const opts = C[u.at].nb.filter((j) => G.own[j] === u.side && !foesIn(j, u.side).length && friendsIn(j, u.side) < STACK + 2);
+  if (!opts.length) { for (const k of from) for (const a of G.at[k]) if (hostile(a.side, u.side)) { G.sides[a.side].killed++; break; } return destroy(u, 'encircled and destroyed'); }
+  opts.sort((a, b) => Math.min(...from.map((f) => gdist(b, f))) + (G.sup[u.side][b] >= 0 ? 2 : 0) - Math.min(...from.map((f) => gdist(a, f))) - (G.sup[u.side][a] >= 0 ? 2 : 0));
+  u.retreat = true; u.path = [opts[0]]; u.prog = 0; u.fight = -1; u.org = 8; u.dig = 0; u.manual = false; u.goal = -1;
+}
+function capture(n, u, from) { const side = u.side, old = G.own[n];
+  for (const v of G.at[n].slice()) if (!v.dead && hostile(v.side, side)) { v.str -= 15; if (v.str <= 5) { destroy(v, 'overrun'); G.sides[side].killed++; } else retreat(v, [from]); } // caught while falling back: mauled and driven on, destroyed only if there is nowhere left to go
+  G.own[n] = side; G.dirty = true; G.paths = null; G.breach.push({ n, by: side, from: old, d: G.day }); const a = G.armies[u.army]; if (a) a.took = G.day;
+  if (C[n].city && C[n].city.big) G.hub[n] = G.day + 12; // its railways take twelve days to work for the new owner
+  if (C[n].city) { say(`${C[n].city.name} falls to ${NAME(side)}.`, side); fx(n, C[n].city.name.toUpperCase() + (side === G.me ? ' TAKEN' : old === G.me ? ' LOST' : ' FALLS'), side === G.me ? '#8fd08a' : '#ff6a55'); }
+}
+function barrage(side, n) { // the guns work over one enemy cell next to your line
+  const s = G.sides[side], foes = n >= 0 ? foesIn(n, side) : []; if (!s.shells || !foes.length || !C[n].nb.some((j) => G.own[j] === side)) return false;
+  s.shells--; for (const u of foes) { u.org = Math.max(5, u.org - 30 / Math.max(1, foes.length / 2)); u.dig = Math.max(0, u.dig - 0.6); } fx(n, 'BARRAGE', side === G.me ? '#f0d58a' : '#ff6a55'); return true;
+}
+function setPath(u, p) { if (!p || !p.length) { u.path = []; return; } if (u.path[0] !== p[0]) u.prog = 0; u.path = p; }
+function step() { // a quarter of a day
+  const dt = 0.25; G.t++; G.day = G.t / 4; index();
+  if (G.t % 4 === 0) daily();
+  for (const u of G.units) { if (u.dead) continue;
+    if (!u.path.length) { u.fight = -1; u.dig = Math.min(1, u.dig + dt / 6); continue; }
+    const n = u.path[0], j = C[u.at].nb.indexOf(n);
+    if (j < 0 || !passable(u.side, n)) { u.path = []; u.fight = -1; continue; }
+    if (u.retreat && (G.own[n] !== u.side || G.at[n].some((v) => !v.dead && hostile(v.side, u.side)))) { retreat(u, [n]); continue; } // the way back has just been taken: find another, or be caught
+    if (!u.retreat && foesIn(n, u.side).length) { if (u.org < 12 || (u.str < 30 && !u.manual)) { u.path = []; u.fight = -1; u.manual = false; u.spent = G.day + 3; } else { u.fight = n; u.dig = 0; } continue; }
+    u.fight = -1; if (G.own[n] === u.side && friendsIn(n, u.side) >= STACK && !u.retreat) continue; // the road is full
+    u.dig = 0; u.prog += TYPE[u.type].sp / TERR[C[n].terr].m * (C[u.at].riv[j] ? 0.6 : 1) * (u.sup < 2 ? 0.75 : 1) * (G.own[n] === u.side ? 1 : G.won[n] > G.day - 2 ? 0.6 : (C[n].terr === 'city' ? 0.2 : C[n].terr === 'town' ? 0.35 : 0.6) * (!u.retreat && near2(u.at, u.side) && near2(n, u.side) ? 0.35 : 1)) * (u.retreat ? 1.8 : 1) * dt; // enemy ground is slow, slipping between enemy divisions slower still, and an undefended town still takes days to clear
+    if (u.prog >= 1) { const was = u.at; G.at[u.at].splice(G.at[u.at].indexOf(u), 1); u.at = n; G.at[n].push(u); u.path.shift(); u.prog = 0; if (u.retreat) u.retreat = false; if (G.own[n] !== u.side) capture(n, u, was); if (!u.path.length) u.manual = false; }
+  }
+  const fights = {}; for (const u of G.units) if (!u.dead && u.fight >= 0) (fights[u.fight + '|' + u.side] = fights[u.fight + '|' + u.side] || []).push(u);
+  G.battles = {};
+  for (const key in fights) { const n = +key.split('|')[0], atts = fights[key].filter((u) => !u.dead), o = atts.length ? oddsAt(n, atts) : null; if (!o || !o.defs.length) continue;
+    const r = clamp(o.r, 0.25, 4), from = [...new Set(atts.map((u) => u.at))];
+    G.battles[n] = { n, side: atts[0].side, r: o.r, from, org: o.defs.reduce((q, d) => q + d.org, 0) / o.defs.length };
+    for (const v of o.defs.concat(atts)) v.xp = Math.min(100, v.xp + 0.2);
+    for (const d of o.defs) { d.org -= 14 * r * dt; d.str -= 1.6 * Math.min(r, 2.5) * (r > 1.5 ? 1.5 : 1) * dt; if (d.str <= 5) { destroy(d, 'destroyed'); G.sides[atts[0].side].killed++; } else if (d.org <= 0) retreat(d, from); }
+    for (const a of atts) { a.org -= clamp(9 / r, 3, 30) * dt; a.str -= 1.6 * Math.min(1 / r, 2.5) * dt; if (a.str <= 5) { destroy(a, 'destroyed'); G.sides[o.defs[0].side].killed++; } else if (a.org < 12) { a.fight = -1; a.path = []; a.manual = false; a.spent = G.day + 3; } }
+    if (!foesIn(n, atts[0].side).length) { G.won[n] = G.day; for (const a of atts) if (!a.dead && a.path[0] === n) a.prog = Math.max(a.prog, 0.7); } // the defenders are gone: the winners are already most of the way in
+  }
+}
+
+/* ---- the day: supply, rest, new divisions, pockets, and every army doing what it was told */
+function daily() {
+  if (G.dirty) fronts(); supply();
+  for (const tag in G.sides) { const s = G.sides[tag], cut = G.units.filter((u) => u.side === tag && u.sup === 0 && !u.dead); // a ring has closed, or grown
+    if (cut.length > (s.cutN || 0)) { if (tag === G.me) { say(`${cut.length} of your divisions are cut off near ${near(cut[0].at)}.`, tag); fx(cut[0].at, 'CUT OFF', '#ff6a55'); } else if (hostile(tag, G.me)) { say(`${cut.length} divisions of ${NAME(tag)} are cut off near ${near(cut[0].at)}.`, G.me); fx(cut[0].at, 'POCKET: ' + cut.length + ' CUT OFF', '#8fd08a'); } }
+    s.cutN = cut.length; if (G.t % 16 === 0) s.shells = Math.min(6, s.shells + 1); }
+  for (const u of G.units) { if (u.dead) continue; const busy = u.fight >= 0 || G.battles[u.at];
+    if (u.sup === 0) { u.org = Math.max(0, u.org - 8); u.str -= 4; if (u.str <= 5) destroy(u, 'starved out in a pocket'); continue; }
+    if (!busy) { u.org = Math.min(100, u.org + 10 * supF(u) * (near2(u.at, u.side) ? 0.5 : 1)); if (u.str < 100) u.xp *= 0.994; u.str = Math.min(100, u.str + 1.5 * supF(u)); } }
+  for (const c of C) { const o = G.own[c.i], v = G.sov[c.i]; if (!G.sides[o] || G.at[c.i].some((u) => u.side === o)) continue;
+    if (v !== o && hostile(o, v) && c.nb.filter((j) => G.own[j] === v).length >= 4) { G.own[c.i] = v; G.dirty = true; continue; } // occupied, unguarded and mostly surrounded: it goes back, which shuts a corridor one cell wide
+    if (G.sup[o][c.i] >= 0) continue; // an empty cell cut off from its own side goes over to the enemy around it
+    const h = c.nb.map((j) => G.own[j]).find((t) => hostile(o, t)); if (h) { G.own[c.i] = h; G.dirty = true; if (c.city) say(`${c.city.name}, cut off, falls to ${NAME(h)}.`, h); } }
+  for (const tag in G.sides) { const s = G.sides[tag]; if (!s.alive || G.day < s.next) continue; s.next = G.day + s.spawn * clamp(vp(tag) / Math.max(1, G.vp0[tag]), 0.45, 1); const home = s.src.filter((c) => G.own[c] === tag && friendsIn(c, tag) < STACK); if (!home.length) continue;
+    const mine = G.armies.filter((a) => a.side === tag), a = mine.sort((x, y) => armyUnits(x).length / (x.front.length + 1) - armyUnits(y).length / (y.front.length + 1))[0]; if (a) spawn(tag, rnd() < 0.2 ? 'arm' : 'inf', home[0], a.id, 0); }
+  if (G.dirty) { fronts(); G.dirty = false; } G.paths = null;
+  G.breach = G.breach.filter((b) => G.day - b.d < 4 && G.own[b.n] === b.by);
+  zones(); for (const a of G.armies) { if (G.sides[a.side].ai) think(a); runArmy(a); }
+  for (const tag in G.sides) { const s = G.sides[tag]; if (s.alive && !s.src.some((c) => G.own[c] === tag) && !G.units.some((u) => u.side === tag && !u.dead)) { s.alive = false; say(`${NAME(tag)} can no longer fight.`, tag); } }
+  const me = G.sides[G.me], foes = Object.values(G.sides).filter((s) => hostile(s.tag, G.me));
+  if (!G.over && (!me.alive || !me.src.some((c) => G.own[c] === G.me))) finish('lost'); else if (!G.over && foes.length && foes.every((s) => !s.alive || !s.src.some((c) => G.own[c] === s.tag))) finish('won'); else if (!G.over && G.day >= END) finish('year');
+}
+function finish(kind) { const d = vp(G.me) - G.vp0[G.me], me = G.sides[G.me];
+  G.over = { title: kind === 'lost' ? 'Your depots are gone' : kind === 'won' ? 'The enemy can no longer supply an army' : d > 2 ? 'A year of gains' : d < -2 ? 'A year of losses' : 'The line held', text: `${date(G.day)}. Towns and cities held: ${vp(G.me)} points against ${G.vp0[G.me]} at the start. Divisions lost: ${me.lost}. Enemy divisions destroyed: ${me.killed}.` }; G.paused = true; say(G.over.title); }
+const armyUnits = (a) => G.units.filter((u) => u.army === a.id && !u.dead);
+function zones() { // each front cell belongs to the army whose part of the line is nearest
+  for (const tag in G.sides) { const as = G.armies.filter((a) => a.side === tag && armyUnits(a).length); if (!as.length) continue; as.forEach((a) => (a.front = []));
+    for (const c of G.front[tag]) { let b = as[0], bd = 1e9; for (const a of as) { const d = (a.ax - C[c].x) ** 2 + (a.ay - C[c].y) ** 2; if (d < bd) { bd = d; b = a; } } b.front.push(c); }
+    for (const a of as) if (a.front.length) { a.ax += (a.front.reduce((q, c) => q + C[c].x, 0) / a.front.length - a.ax) * 0.2; a.ay += (a.front.reduce((q, c) => q + C[c].y, 0) / a.front.length - a.ay) * 0.2; } }
+}
+function route(side, from, to, ownOnly) { // shortest way, through its own ground only, or through the enemy's as well
+  if (from === to) return []; const prev = new Int32Array(C.length).fill(-2); prev[from] = -1; let q = [from];
+  while (q.length) { const nq = []; for (const i of q) for (const j of C[i].nb) { if (prev[j] !== -2 || (ownOnly ? G.own[j] !== side : !passable(side, j))) continue; prev[j] = i; if (j === to) { const out = []; for (let k = to; k !== from; k = prev[k]) out.unshift(k); return out; } nq.push(j); } q = nq; }
+  return null;
+}
+function field(side, to) { const d = new Int32Array(C.length).fill(-1); d[to] = 0; let q = [to]; while (q.length) { const nq = []; for (const i of q) for (const j of C[i].nb) if (d[j] < 0 && passable(side, j)) { d[j] = d[i] + 1; nq.push(j); } q = nq; } return d; }
+const free = (u) => !u.manual && !u.pin && !u.retreat;
+function holdLine(a, units) { // spread along the army's part of the front, thickest where the enemy is thickest and at towns
+  let cells = a.front; if (!cells.length) cells = G.front[a.side].slice().sort((x, y) => (C[x].x - a.ax) ** 2 + (C[x].y - a.ay) ** 2 - (C[y].x - a.ax) ** 2 - (C[y].y - a.ay) ** 2).slice(0, 6); if (!cells.length) return;
+  const need = {}, base = {}; for (const c of cells) { let th = 0; for (const j of C[c].nb) for (const v of G.at[j]) if (hostile(v.side, a.side)) th += v.str / 100 * (v.type === 'arm' ? 1.5 : 1); base[c] = th > 0 ? 10 : 3.5; need[c] = G.won[c] > G.day - 2 && G.battles[c] ? -50 : base[c] + 1 + Math.min(3, th * 0.45) + (C[c].city ? 1.2 : 0); } // the base on top: no cell gets a second division while another has none; cells the enemy stands against come first
+  const pool = units.filter((u) => free(u) && u.fight < 0 && (u.org >= 40 || !near2(u.at, a.side))); // a beaten division is not sent straight back in
+  while (pool.length) { let c = cells[0]; for (const k of cells) if (need[k] > need[c]) c = k; if (need[c] < -40) break; let bi = 0, bd = 1e9; pool.forEach((u, k) => { const d = gdist(u.at, c) - (u.goal === c ? 1.5 : 0); if (d < bd) { bd = d; bi = k; } });
+    if (bd > 7 && base[c] < 5) { need[c] = -50; continue; } // nobody near a quiet cell: leave it
+    const u = pool.splice(bi, 1)[0]; need[c] -= base[c] ? base[c] + 0.4 : 1.4; base[c] = 0; for (const j of C[c].nb) if (need[j] !== undefined) need[j] -= 0.22;
+    if (u.goal !== c || (!u.path.length && u.at !== c)) { u.goal = c; setPath(u, u.at === c ? [] : route(a.side, u.at, c, true) || []); } }
+}
+function runArmy(a) {
+  const all = armyUnits(a); if (!all.length) return;
+  for (const u of all) if (u.sup === 0 && free(u)) { // cut off: make for the nearest ground that is still fed, through the enemy if need be
+    const prev = new Int32Array(C.length).fill(-2); prev[u.at] = -1; let q = [u.at], hit = -1;
+    while (q.length && hit < 0) { const nq = []; for (const i of q) { for (const j of C[i].nb) { if (prev[j] !== -2 || !passable(a.side, j) || foesIn(j, a.side).length) continue; prev[j] = i; if (G.own[j] === a.side && G.sup[a.side][j] >= 0) { hit = j; break; } nq.push(j); } if (hit >= 0) break; } q = nq; }
+    if (hit >= 0) { const out = []; for (let k = hit; k !== u.at; k = prev[k]) out.unshift(k); setPath(u, out); u.goal = -1; } }
+  const us = all.filter((u) => u.sup > 0); if (!us.length) return; const inf = us.filter((u) => u.type === 'inf'), arm = us.filter((u) => u.type === 'arm');
+  if (a.order === 'advance' && (a.obj < 0 || G.own[a.obj] === a.side || !passable(a.side, a.obj))) { if (a.obj >= 0 && G.own[a.obj] === a.side) { say(`${NAME(a.side)}: the ${a.name} has reached its objective near ${near(a.obj)}.`, a.side); if (a.side === G.me) fx(a.obj, 'OBJECTIVE TAKEN', '#8fd08a'); } a.order = 'hold'; a.obj = -1; a.tgt = -1; a.bad = {}; a.think = G.day + 5 + rnd() * 8; }
+  if (a.order !== 'advance') { holdLine(a, inf);
+    for (const u of arm) { if (!free(u) || u.fight >= 0) continue; // armour waits behind the line and goes for whatever breaks through
+      const b = G.breach.filter((x) => hostile(x.by, a.side) && x.from === a.side && gdist(x.n, u.at) < 5).sort((x, y) => gdist(x.n, u.at) - gdist(y.n, u.at))[0];
+      if (b && u.org > 45 && u.str > 45 && G.day >= u.spent) { const st = C[b.n].nb.filter((j) => G.own[j] === a.side).sort((x, y) => gdist(u.at, x) - gdist(u.at, y))[0];
+        if (st !== undefined) { const p = st === u.at ? [] : route(a.side, u.at, st, true); if (p && (p.length || !foesIn(b.n, a.side).length || oddsAt(b.n, [u]).r >= 0.9 || C[u.at].nb.includes(b.n) && G.battles[b.n])) { setPath(u, p.length ? p : [b.n]); continue; } } }
+      if (G.front[a.side].includes(u.at) && !u.path.length) { const back = C[u.at].nb.filter((j) => G.own[j] === a.side && !G.front[a.side].includes(j) && friendsIn(j, a.side) < STACK); if (back.length) setPath(u, [back[0]]); } }
+    return; }
+  const D = field(a.side, a.obj), sorted = inf.filter((u) => D[u.at] >= 0 && free(u) && u.str >= 45).sort((x, y) => D[x.at] - D[y.at]), thr = [1.4, 1.05, 0.85][a.mode];
+  const nS = clamp(Math.max([2, 4, 6][a.mode], sorted.length - Math.ceil(a.front.length * [0.95, 0.85, 0.7][a.mode])), 0, Math.ceil(sorted.length * [0.3, 0.45, 0.6][a.mode])), strike = arm.filter((u) => free(u) && u.str >= 45).concat(sorted.slice(0, nS));
+  holdLine(a, inf.filter((u) => !strike.includes(u)));
+  let T = a.tgt; // the one enemy cell the whole strike force goes for: on the way to the objective, and not too strongly held
+  if (!(T >= 0 && hostile(a.side, G.own[T]) && D[T] >= 0 && C[T].nb.some((j) => G.own[j] === a.side))) { T = -1; let bs = 1e9;
+    for (const f of a.front.length ? a.front : G.front[a.side]) for (const j of C[f].nb) { if (!hostile(a.side, G.own[j]) || D[j] < 0 || a.bad[j] > G.day) continue; const sc = D[j] + 0.9 * total(foesIn(j, a.side).map(defOf)) + 0.3 * Math.hypot(C[j].x - a.ax, C[j].y - a.ay) / SP + (C[j].nb.filter((k) => G.own[k] === a.side).length < 2 ? 2.5 : 0); if (sc < bs) { bs = sc; T = j; } }
+    a.tgt = T; a.wait = 0; }
+  if (T < 0) { a.note = 'no way to the objective'; holdLine(a, inf); return; }
+  const stage = C[T].nb.filter((j) => G.own[j] === a.side), inbound = {}; let coming = 0;
+  for (const u of strike) { u.goal = -1; if (C[u.at].nb.includes(T) || u.fight >= 0) continue; // not there yet: go to a cell next to the target that has room
+    const st = stage.filter((j) => friendsIn(j, a.side) + (inbound[j] || 0) < STACK).sort((x, y) => gdist(u.at, x) - gdist(u.at, y))[0]; if (st === undefined) continue;
+    inbound[st] = (inbound[st] || 0) + 1; setPath(u, route(a.side, u.at, st, true) || []); if (u.path.length) coming++; }
+  const adj = strike.filter((u) => C[u.at].nb.includes(T) && u.org >= 30 && G.day >= u.spent), foes = foesIn(T, a.side);
+  if (a.mode && foes.length) for (const u of inf) if (!strike.includes(u) && free(u) && u.fight < 0 && C[u.at].nb.includes(T) && u.org >= 60 && u.str >= 50) adj.push(u); // the divisions already in the line beside the target lend a hand
+  if (!foes.length) { const wide = C[T].nb.filter((k) => G.own[k] === a.side).length >= 3;
+    if (C[T].nb.filter((k) => foesIn(k, a.side).length).length >= 3) { a.bad[T] = G.day + 10; a.tgt = -1; a.note = `will not walk into the sack near ${near(T)}`; return; }
+    if (adj.length >= 2 || (adj.length && wide && !coming)) { adj.sort((x, y) => (y.type === 'arm') - (x.type === 'arm')).slice(0, 2).forEach((u) => setPath(u, [T])); a.note = `moving into open ground near ${near(T)}`; a.wait = 0; }
+    else a.note = `closing up near ${near(T)} before going on`; // never one division alone into the open
+    return; }
+  const r = adj.length ? oddsAt(T, adj).r : 0, going = adj.some((u) => u.fight === T);
+  if (r >= thr || (going && r >= thr * 0.6)) { adj.forEach((u) => setPath(u, [T])); a.wait = 0; a.note = `attacking near ${near(T)} at ${r.toFixed(1)} to 1`; }
+  else { if (G.sides[a.side].ai && adj.length && r >= thr * 0.55) barrage(a.side, T);
+    for (const u of adj) if (u.fight === T || u.path[0] === T) { u.path = []; u.fight = -1; }
+    a.note = coming ? `massing near ${near(T)}: ${coming} more on the way, odds ${r.toFixed(1)} to 1 so far (attacks at ${thr})` : `waiting near ${near(T)}: odds ${r.toFixed(1)} to 1, it attacks at ${thr}. Rush, or send it more divisions`;
+    if (!coming && ++a.wait > 5) { a.bad[T] = G.day + 10; a.tgt = -1; a.wait = 0; } } // six days of waiting: look for another place
+}
+function think(a) { // the enemy's armies: each decides for itself, on what it sees in front of it and its side's temper
+  const s = G.sides[a.side], us = armyUnits(a); if (!us.length) return;
+  if (a.order === 'advance') { const org = us.reduce((q, u) => q + u.org, 0) / us.length; if (org < 38 || G.day - Math.max(a.since, a.took) > 16 + s.bold * 14) { a.order = 'hold'; a.obj = -1; a.think = G.day + 5 + rnd() * 10; } return; }
+  if (G.day < a.think) return; a.think = G.day + 3 + rnd() * 6;
+  let mine = 0, theirs = 0; for (const u of us) mine += u.str * u.org / 1e4 * (u.type === 'arm' ? 1.6 : 1); for (const c of a.front) for (const j of C[c].nb) if (hostile(a.side, G.own[j])) for (const v of G.at[j]) if (hostile(v.side, a.side) && !v.seen) { v.seen = 1; theirs += v.str * v.org / 1e4 * (v.type === 'arm' ? 1.6 : 1); }
+  for (const u of G.units) u.seen = 0; if (!a.front.length || mine < (1.3 - 0.4 * s.bold) * theirs) return;
+  let best = -1, bs = -1e9; for (const c of C) { if (!hostile(a.side, G.own[c.i])) continue; const d = Math.min(...a.front.map((f) => gdist(f, c.i))); if (d > 9) continue;
+    const sc = (c.city ? (c.city.big ? 9 : 5) : 0) + (G.sides[G.own[c.i]].src.includes(c.i) ? 4 : 0) - d * 0.9 - foesIn(c.i, a.side).length * 1.2 + rnd() * 5; if (sc > bs && d >= 2) { bs = sc; best = c.i; } }
+  if (best < 0) return; a.order = 'advance'; a.obj = best; a.tgt = -1; a.bad = {}; a.mode = rnd() < s.bold ? 2 : rnd() < 0.6 ? 1 : 0; a.since = a.took = G.day;
+  if (hostile(a.side, G.me) && !G.auto) say(`Intelligence: ${NAME(a.side)}’s ${a.name} is moving toward ${near(best)}.`, a.side);
+}
+function orderMove(cell) { let n = 0; for (const u of G.units) if (G.sel.has(u.id) && !u.retreat && u.side === G.me) { const p = route(G.me, u.at, cell, false); if (p) { setPath(u, p); u.manual = p.length > 0; u.pin = false; u.goal = -1; n++; } } if (n) fx(cell, foesIn(cell, G.me).length ? 'ATTACK' : 'MOVE', '#f0d58a'); return n; }
+
+/* ---------------------------------------------------------------- interface */
+const bar = (v, cls) => `<div class="bar ${cls || ''}"><i style="width:${clamp(v, 0, 100)}%"></i></div>`;
+const status = (u) => (u.retreat ? '<span class="red">retreating</span>' : u.sup === 0 ? '<b class="red">cut off</b>' : u.fight >= 0 ? `<b class="warn">attacking near ${near(u.fight)}</b>` : G.battles[u.at] ? '<b class="red">under attack</b>' : u.path.length ? (u.manual ? 'moving on your order' : 'moving') : u.pin ? 'pinned here' : u.dig >= 1 ? 'dug in' : 'digging in');
+const vet = (u) => `<span data-tip="Experience: ${Math.round(u.xp)} of 100. It grows in battle, is worth up to 20% in attack and defence, and thins a little as replacements arrive. Gold pips on the counter show it.">${u.xp >= 85 ? 'veteran' : u.xp >= 55 ? 'seasoned' : u.xp >= 25 ? 'trained' : 'green'}</span>`;
+function ui() {
+  if (!G) return; const me = G.sides[G.me], foes = Object.values(G.sides).filter((s) => hostile(s.tag, G.me));
+  $('who').innerHTML = `<div><b>${NAME(G.me).replace(/^the /, '')}</b><span>${G.scn === 'ua' ? 'The southern front, 2027' : 'A war between invented states'}</span></div>`;
+  const cnt = (t, ty) => G.units.filter((u) => u.side === t && u.type === ty).length, st = [
+    ['men', cnt(G.me, 'inf'), 'Infantry', `Your infantry divisions. They hold the line. A new division arrives at a depot every ${me.spawn} days.`], ['shield', cnt(G.me, 'arm'), 'Armour', 'Your armoured divisions. Over twice as fast, more than twice the attack in open country, weak in defence and in forest, hills and towns.'],
+    ['support', vp(G.me), 'Towns held', `A town counts 1 and a city 3. You started with ${G.vp0[G.me]}.<br>${foes.map((s) => NAME(s.tag) + ': ' + vp(s.tag)).join('<br>')}`], ['missile', me.killed + ' / ' + me.lost, 'Destroyed / lost', 'Enemy divisions you have destroyed, and your own lost. A division dies when it is worn to nothing, starved in a pocket, or has nowhere left to retreat to.']];
+  $('stats').innerHTML = st.map((x) => `<div class="stat" data-tip="<b>${x[2]}</b><br>${x[3]}">${Kit.icon(x[0])}<div><b>${x[1]}</b><i>${x[2]}</i></div></div>`).join('');
+  $('date').textContent = date(G.day); $('bPause').classList.toggle('on', G.paused); $('bPause').textContent = G.paused ? '▶' : 'II';
+  document.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', +b.dataset.s === G.speed));
+  if (G.diary[0]) $('tick').textContent = G.diary.slice(0, 4).map((d) => short(d.d) + ': ' + d.t).join('   ·   ');
+  document.body.classList.toggle('pick', G.pick >= 0 || !!G.aim); $('bBarr').textContent = 'Barrage ' + me.shells; $('bBarr').classList.toggle('on', !!G.aim);
+  const B = $('banner'); B.style.display = G.over || G.pick >= 0 || G.aim ? 'flex' : 'none';
+  B.innerHTML = G.over ? `<div style="max-width:560px"><b style="font:800 24px var(--head);text-transform:uppercase">${G.over.title}</b><div class="small" style="font-weight:400">${G.over.text}</div></div><button class="btn" onclick="startScreen()">Play again</button>` : G.pick >= 0 ? `Click the place the ${G.armies[G.pick].name} should advance on.<button class="btn" data-q="nopick">Cancel</button>` : G.aim ? `Barrage: click an enemy-held cell next to your line. ${me.shells} left.<button class="btn" data-q="nopick">Cancel</button>` : '';
+  const A = $('armies'); if (!A.matches(':hover') || G.forceUI) A.innerHTML = G.armies.filter((a) => a.side === G.me).map((a) => { const us = armyUnits(a), rd = us.length ? us.reduce((q, u) => q + u.org, 0) / us.length : 0, fighting = us.filter((u) => u.fight >= 0).length, hit = us.filter((u) => G.battles[u.at]).length, all = us.length && us.every((u) => G.sel.has(u.id));
+    return `<div class="frame grainbg army ${all ? 'sel' : ''}"><h5 data-q="selarmy" data-i="${a.id}" data-tip="Select every division of the ${a.name}.">${a.name}<span class="sp"></span><small style="font:400 12px var(--type);text-transform:none;letter-spacing:0">${us.filter((u) => u.type === 'inf').length} inf · ${us.filter((u) => u.type === 'arm').length} arm</small></h5>
+      <div class="small">${a.order === 'advance' ? `<b class="good">Advancing on ${near(a.obj)}</b>: ${a.note || 'starting'}` : 'Holding the line'} · ready ${Math.round(rd)}%${fighting ? ` · <b class="warn">${fighting} attacking</b>` : ''}${hit ? ` · <b class="red">${hit} under attack</b>` : ''}</div>
+      <div class="seg"><button class="btn ${a.order === 'hold' ? 'on' : ''}" data-q="hold" data-i="${a.id}" data-tip="<b>Hold the line</b><br>The infantry spreads along this army’s part of the front by itself, thickest where the enemy is thickest and at towns. The armour waits behind and goes for anything that breaks through.">Hold</button><button class="btn ${a.order === 'advance' ? 'on' : ''}" data-q="adv" data-i="${a.id}" data-tip="<b>Advance</b><br>Press this, then click a place on the map. The armour and some infantry mass next to one enemy cell on the way there and attack it together once the odds are good enough; then the next cell. The card says what they are doing and, if they are waiting, why. The rest keep the line.">Advance…</button></div>
+      <div class="seg">${['Careful', 'Balanced', 'Rush'].map((t, k) => `<button class="btn ${a.mode === k ? 'on' : ''}" data-q="mode" data-i="${a.id}" data-j="${k}" data-tip="${['Attacks only at 1.4 to 1 or better, with the armour and at least two infantry divisions.', 'Attacks at about even odds, with the armour and at least four infantry divisions.', 'Attacks at 0.85 to 1, with the armour and at least six infantry divisions taken out of the line. Fast, costly, and it leaves the line thin.'][k]}">${t}</button>`).join('')}</div></div>`; }).join('');
+  panel(); G.forceUI = false; M.redraw();
+}
+function report() { // what is going wrong, why, and what can be done
+  const out = [], mine = G.armies.filter((a) => a.side === G.me), cutMine = G.units.filter((u) => u.side === G.me && u.sup === 0);
+  if (cutMine.length) out.push(`<li><b class="red">${cutMine.length} of your divisions are cut off</b> near ${near(cutMine[0].at)} (red ground). They lose 4 strength a day and are trying to break out. <i>Do: attack toward them to reopen the way, now.</i></li>`);
+  for (const tag in G.sides) if (hostile(tag, G.me)) { const cut = G.units.filter((u) => u.side === tag && u.sup === 0); if (cut.length) out.push(`<li><b class="good">${cut.length} divisions of ${NAME(tag)} are in a pocket</b> near ${near(cut[0].at)}. <i>Do: keep the ring shut. They starve in about three weeks, sooner if attacked.</i></li>`); }
+  for (const a of mine) { const us = armyUnits(a), gaps = a.front.filter((c) => !G.at[c].some((u) => u.side === G.me)).length, rd = us.length ? us.reduce((q, u) => q + u.org, 0) / us.length : 100;
+    if (gaps > 1) out.push(`<li><b class="warn">The ${a.name} has ${gaps} cells of front with nobody in them.</b> The enemy can walk through. <i>Do: transfer divisions to it, or put it back on Hold if it is advancing on Rush.</i></li>`);
+    if (rd < 45) out.push(`<li><b class="warn">The ${a.name} is worn out</b> (ready ${Math.round(rd)}%). <i>Do: put it on Hold for ten days.</i></li>`);
+    if (a.order === 'advance' && /^waiting/.test(a.note)) out.push(`<li><b class="warn">The ${a.name} is stuck:</b> ${a.note}. <i>Or fire a barrage at the cell it is facing.</i></li>`); }
+  for (const a of G.armies) if (hostile(a.side, G.me) && a.order === 'advance' && a.obj >= 0) out.push(`<li><b class="red">${NAME(a.side)}’s ${a.name} is attacking toward ${near(a.obj)}.</b> <i>Do: transfer divisions to the army facing it; armour behind the line counter-attacks a break-in by itself.</i></li>`);
+  const foes = Object.values(G.sides).filter((s) => hostile(s.tag, G.me)), d = vp(G.me) - G.vp0[G.me];
+  return `<p class="small">Towns held: <b class="${d < 0 ? 'red' : d > 0 ? 'good' : ''}">${d > 0 ? '+' : ''}${d}</b> since the start. Divisions: yours ${G.units.filter((u) => u.side === G.me).length}, theirs ${G.units.filter((u) => foes.some((s) => s.tag === u.side)).length}.</p><ul class="list">${out.join('') || '<li>Nothing urgent. The line is manned and fed.</li>'}</ul>`;
+}
+function panel() {
+  const el = $('rbody'); if (el.matches(':hover') && !G.forceUI) return; const sel = G.units.filter((u) => G.sel.has(u.id));
+  if (sel.length) { $('rtitle').textContent = sel.length === 1 ? sel[0].name + ' Division' : sel.length + ' divisions selected';
+    el.innerHTML = `<p class="small">Click a place on the map to send them there. If the enemy is in the way they attack it.</p>
+      <div class="urow small"><span></span><span data-tip="Strength: the men and machines left. It comes back slowly out of battle.">Strength</span><span data-tip="Readiness: it falls fast in battle and comes back in about ten days of rest. At nothing a defender retreats and an attacker stops.">Ready</span></div>
+      ${sel.slice(0, 14).map((u) => `<div class="urow"><span><b>${u.name}</b><br><span class="small">${G.armies[u.army].name} · ${vet(u)} · ${status(u)}</span></span>${bar(u.str, u.str < 40 ? 'red' : 'good')}${bar(u.org, u.org < 30 ? 'red' : '')}</div>`).join('')}${sel.length > 14 ? `<p class="small">and ${sel.length - 14} more.</p>` : ''}
+      <div style="margin-top:8px"><button class="btn" data-q="halt" data-tip="Stop where they are (H).">Halt</button><button class="btn" data-q="pin" data-tip="Stay exactly here and ignore the army’s orders until you move them or release them.">Pin here</button><button class="btn" data-q="free" data-tip="Go back to doing what their army has been told.">Back to army orders</button><button class="btn" data-q="desel" data-tip="Esc">Deselect</button></div>
+      <div class="small" style="margin-top:8px" data-tip="Give these divisions to another army. They march to it and follow its orders. This is how you build up an army for an offensive.">Transfer to: ${G.armies.filter((a) => a.side === G.me).map((a) => `<button class="btn" data-q="xfer" data-i="${a.id}">${a.name}</button>`).join('')}</div>`; return; }
+  const n = G.info; $('rtitle').textContent = n >= 0 ? near(n) + ' area' : 'Selection';
+  if (n < 0) { $('rtitle').textContent = 'Staff report'; el.innerHTML = report() + '<p class="small">Click one of your divisions to select it, or an army’s name at the bottom to select the whole army. Then click where it should go.</p>'; return; }
+  const c = C[n], o = G.own[n], d = G.sides[o] ? G.sup[o][n] : -1;
+  el.innerHTML = `<div class="row"><span class="chip">${NAME(o)}</span>${G.sov[n] !== o ? `<span class="chip">taken from ${NAME(G.sov[n])}</span>` : ''}</div>
+    <div class="row" data-tip="What a defender gains here, and how it slows movement. Armour attacks at 60% into anything but open country.">${c.city ? c.city.name + ', ' : ''}${TERR[c.terr].n}<span class="sp"></span><b>defence +${Math.round((TERR[c.terr].d - 1) * 100)}%</b></div>
+    ${G.sides[o] ? `<div class="row" data-tip="Cells joined to a depot are fed; big cities pass supply on. A captured city takes 12 days to start doing so. Within 9 cells of one a division is fully supplied, within 15 it fights at 80%, beyond that 60%. Cut off, it fights at 40%, loses 4 strength a day and dies.">Supply<span class="sp"></span><b class="${d < 0 ? 'red' : ''}">${d < 0 ? 'cut off' : d <= 9 ? 'full' : d <= 15 ? 'stretched' : 'poor'}</b></div>` : ''}
+    ${G.at[n].map((u) => `<div class="urow"><span><b style="color:${CSS(u.side)}">${u.name}</b><br><span class="small">${status(u)}</span></span>${bar(u.str, 'good')}${bar(u.org)}</div>`).join('') || '<p class="small">No divisions here.</p>'}`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, [data-q]'); if (!t) return; const d = t.dataset;
+  if (t.id === 'bNew') return startScreen(); if (!G) return;
+  if (d.s) { G.speed = +d.s; G.paused = false; } else if (t.id === 'bPause') G.paused = !G.paused; else if (t.id === 'bBarr') { G.aim = !G.aim && !G.over; G.pick = -1; }
+  else if (d.q) { const a = G.armies[+d.i], sel = G.units.filter((u) => G.sel.has(u.id));
+    if (d.q === 'selarmy') { G.sel = new Set(armyUnits(a).map((u) => u.id)); G.info = -1; $('dr').classList.remove('shut'); }
+    else if (d.q === 'desel') G.sel.clear(); else if (d.q === 'nopick') { G.pick = -1; G.aim = false; } else if (G.over) return;
+    else if (d.q === 'hold') { a.order = 'hold'; a.obj = -1; } else if (d.q === 'adv') G.pick = a.id; else if (d.q === 'mode') a.mode = +d.j;
+    else if (d.q === 'halt') sel.forEach((u) => { if (!u.retreat) { u.path = []; u.fight = -1; u.manual = false; } });
+    else if (d.q === 'pin') sel.forEach((u) => { if (!u.retreat) { u.pin = true; u.path = []; u.fight = -1; u.manual = false; } });
+    else if (d.q === 'xfer') sel.forEach((u) => { u.army = a.id; u.pin = u.manual = false; u.goal = -1; });
+    else if (d.q === 'free') sel.forEach((u) => { u.pin = u.manual = false; u.goal = -1; }); }
+  else return; G.forceUI = true; ui();
+});
+addEventListener('keydown', (e) => { if (!G) return;
+  if (e.code === 'Space') { e.preventDefault(); G.paused = !G.paused; } else if ('123'.includes(e.key)) { G.speed = +e.key; G.paused = false; }
+  else if (e.key === 'Escape') { G.sel.clear(); G.pick = -1; G.aim = false; } else if (e.key === 'b' || e.key === 'B') { G.aim = !G.aim && !G.over; G.pick = -1; } else if (e.key === 'h' || e.key === 'H') G.units.forEach((u) => { if (G.sel.has(u.id) && !u.retreat) { u.path = []; u.fight = -1; u.manual = false; } }); else return; G.forceUI = true; ui(); });
+
+/* ---- the map */
+function paths() { const P = { fill: {}, front: new Path2D(), border: new Path2D(), cut: new Path2D() };
+  for (const c of C) { const o = G.own[c.i], p = (P.fill[o] = P.fill[o] || new Path2D()); for (const q of G.sides[o] && G.sup[o] && G.sup[o][c.i] < 0 ? [p, P.cut] : [p]) { q.moveTo(c.poly[0][0], c.poly[0][1]); for (let k = 1; k < 6; k++) q.lineTo(c.poly[k][0], c.poly[k][1]); q.closePath(); }
+    c.nb.forEach((j, k) => { if (j < c.i || G.own[j] === o) return; const q = hostile(o, G.own[j]) ? P.front : P.border; q.moveTo(c.e[k][0][0], c.e[k][0][1]); q.lineTo(c.e[k][1][0], c.e[k][1][1]); }); }
+  return (G.paths = P); }
+function overlay(g, cam) {
+  if (!G) return; const P = G.paths || paths(), z = cam.z, [ox, oy] = cam.s(0, 0), now = performance.now(), halo = 'rgba(8,10,11,.85)';
+  g.save(); g.translate(ox, oy); g.scale(z, z); g.lineJoin = g.lineCap = 'round';
+  for (const t in P.fill) { g.fillStyle = CSS(t, G.sides[t] ? 0.42 : 0.3); g.fill(P.fill[t]); }
+  g.fillStyle = `rgba(255,50,30,${0.26 + 0.08 * Math.sin(now / 300)})`; g.fill(P.cut);
+  g.strokeStyle = 'rgba(10,12,12,.16)'; g.lineWidth = 0.8 / z; g.stroke(GRIDPATH);
+  g.strokeStyle = 'rgba(12,12,10,.8)'; g.lineWidth = 2.2 / z; g.stroke(P.border);
+  g.strokeStyle = 'rgba(10,10,8,.9)'; g.lineWidth = 6.5 / z; g.stroke(P.front); g.strokeStyle = '#efe3b6'; g.lineWidth = 3 / z; g.stroke(P.front);
+  for (const k in G.battles) { const b = G.battles[k], c = C[b.n]; g.beginPath(); g.moveTo(c.poly[0][0], c.poly[0][1]); for (let q = 1; q < 6; q++) g.lineTo(c.poly[q][0], c.poly[q][1]); g.closePath(); g.fillStyle = `rgba(255,120,60,${0.22 + 0.12 * Math.sin(now / 140)})`; g.fill(); }
+  g.restore();
+  const line = (a, b) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }, S = (n) => cam.s(C[n].x, C[n].y);
+  for (const a of G.armies) if (a.side === G.me && a.order === 'advance' && a.obj >= 0) { const o = S(a.obj), s = cam.s(a.ax, a.ay); g.strokeStyle = '#f0d58a'; g.globalAlpha = 0.3; g.lineWidth = 12; g.lineCap = 'round'; line(s, o); g.lineCap = 'butt'; g.globalAlpha = 1; g.lineWidth = 3; g.beginPath(); g.arc(o[0], o[1], 16, 0, 7); g.stroke();
+    g.font = '800 13px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = halo; g.strokeText(a.name.toUpperCase() + ' OBJECTIVE', o[0], o[1] + 32); g.fillStyle = '#f0d58a'; g.fillText(a.name.toUpperCase() + ' OBJECTIVE', o[0], o[1] + 32); g.textAlign = 'left'; }
+  TH.drawTowns(g, cam, { font: '"Barlow Condensed", sans-serif', ink: '#efe7cf', halo, faint: 'rgba(232,224,200,.14)', dot: (n) => (n.cell !== undefined && G.sides[G.own[n.cell]] ? CSS(G.own[n.cell]) : '#efe7cf') });
+  for (const k in G.battles) { const b = G.battles[k], t = S(b.n), mine = b.side === G.me, good = mine ? b.r >= 1.1 : b.r < 0.9, bad = mine ? b.r < 0.75 : b.r >= 1.2; // arrows into every battle, and who is winning it
+    for (const f of b.from) { const a = S(f), an = Math.atan2(t[1] - a[1], t[0] - a[0]), e = [t[0] - 12 * Math.cos(an), t[1] - 12 * Math.sin(an)]; g.strokeStyle = CSS(b.side); g.lineWidth = 5; g.setLineDash([9, 5]); g.lineDashOffset = -((now / 40) % 14); line(a, e); g.setLineDash([]); g.fillStyle = CSS(b.side); g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(e[0] - 13 * Math.cos(an - 0.5), e[1] - 13 * Math.sin(an - 0.5)); g.lineTo(e[0] - 13 * Math.cos(an + 0.5), e[1] - 13 * Math.sin(an + 0.5)); g.fill(); }
+    if (hostile(b.side, G.me) || mine) { g.fillStyle = good ? '#3d8a4c' : bad ? '#b8372b' : '#b08a2e'; g.fillRect(t[0] - 15, t[1] - 30, 30, 5); g.fillStyle = '#0a0c0d'; g.fillRect(t[0] - 15 + 30 * clamp(b.org, 0, 100) / 100, t[1] - 30, 30 - 30 * clamp(b.org, 0, 100) / 100, 5); g.strokeStyle = '#0a0c0d'; g.lineWidth = 1; g.strokeRect(t[0] - 15, t[1] - 30, 30, 5); } }
+  const sel = G.units.filter((u) => G.sel.has(u.id));
+  g.strokeStyle = '#f0d58a'; g.lineWidth = 2; g.setLineDash([5, 5]); for (const u of sel) if (u.path.length) { g.beginPath(); let p = S(u.at); g.moveTo(p[0], p[1]); for (const n of u.path) { p = S(n); g.lineTo(p[0], p[1]); } g.stroke(); g.beginPath(); g.arc(p[0], p[1], 5, 0, 7); g.stroke(); }
+  if (sel.length && G.hov >= 0 && !G.over && passable(G.me, G.hov)) { const p = route(G.me, sel[0].at, G.hov, false); if (p && p.length) { g.strokeStyle = '#fff3d6'; g.globalAlpha = 0.8; g.lineWidth = 3; g.beginPath(); let q = S(sel[0].at); g.moveTo(q[0], q[1]); for (const n of p) { q = S(n); g.lineTo(q[0], q[1]); } g.stroke(); g.globalAlpha = 1; } }
+  g.setLineDash([]);
+  // divisions: one counter for each kind in a cell, drawn where they really are on the road
+  const groups = {}, cw = clamp(z * 24, 15, 30), ch = cw * 0.68; G.hit = [];
+  for (const u of G.units) { if (u.dead) continue; let [x, y] = S(u.at), key = u.at + u.side + u.type;
+    if (u.path.length && u.fight < 0 && u.prog > 0) { const q = S(u.path[0]); x += (q[0] - x) * u.prog; y += (q[1] - y) * u.prog; key = 'm' + u.id; } else if (u.fight >= 0) { const q = S(u.fight), w = 0.2 + 0.05 * Math.sin(now / 120 + u.id); x += (q[0] - x) * w; y += (q[1] - y) * w; key = 'f' + u.at + u.side + u.type + u.fight; }
+    (groups[key] = groups[key] || { x, y, us: [] }).us.push(u); }
+  for (const k in groups) { const gr = groups[k], u = gr.us[0], x = gr.x + (u.type === 'arm' ? cw * 0.3 : -cw * 0.12), y = gr.y + (u.type === 'arm' ? ch * 0.45 : -ch * 0.1), n = gr.us.length, picked = gr.us.some((v) => G.sel.has(v.id)), str = gr.us.reduce((q, v) => q + v.str, 0) / n, org = gr.us.reduce((q, v) => q + v.org, 0) / n;
+    g.fillStyle = CSS(u.side); g.fillRect(x - cw / 2, y - ch / 2, cw, ch); g.strokeStyle = picked ? '#f6e3a1' : '#0a0c0d'; g.lineWidth = picked ? 2.6 : 1.4; g.strokeRect(x - cw / 2, y - ch / 2, cw, ch);
+    if (cw > 18) { g.strokeStyle = 'rgba(255,248,225,.9)'; g.lineWidth = 1.3; g.beginPath(); if (u.type === 'inf') { g.moveTo(x - cw / 2 + 3, y - ch / 2 + 3); g.lineTo(x + cw / 2 - 3, y + ch / 2 - 5); g.moveTo(x + cw / 2 - 3, y - ch / 2 + 3); g.lineTo(x - cw / 2 + 3, y + ch / 2 - 5); } else g.ellipse(x, y - 1, cw / 2 - 5, ch / 2 - 5, 0, 0, 7); g.stroke(); }
+    g.fillStyle = '#101213'; g.fillRect(x - cw / 2, y + ch / 2 - 3, cw, 3); g.fillStyle = org < 30 ? '#ff6a55' : '#9fdc8f'; g.fillRect(x - cw / 2, y + ch / 2 - 3, cw * org / 100, 3);
+    g.fillStyle = '#101213'; g.fillRect(x - cw / 2 - 3, y - ch / 2, 3, ch); g.fillStyle = '#f0d58a'; g.fillRect(x - cw / 2 - 3, y + ch / 2 - ch * str / 100, 3, ch * str / 100);
+    const xp = gr.us.reduce((q, v) => q + v.xp, 0) / n; if (cw > 18) for (let k = 0; k < (xp >= 85 ? 3 : xp >= 55 ? 2 : xp >= 25 ? 1 : 0); k++) { g.fillStyle = '#f6e3a1'; g.fillRect(x - cw / 2 + 2 + k * 4, y - ch / 2 + 2, 3, 3); }
+    if (n > 1) { g.font = '800 11px "Barlow Condensed", sans-serif'; g.fillStyle = '#fff'; g.strokeStyle = halo; g.lineWidth = 3; g.strokeText(n, x + cw / 2 - 2, y - ch / 2 + 2); g.fillText(n, x + cw / 2 - 2, y - ch / 2 + 2); }
+    if (u.sup === 0) { g.strokeStyle = '#ff4a3a'; g.lineWidth = 2; g.setLineDash([3, 3]); g.strokeRect(x - cw / 2 - 5, y - ch / 2 - 4, cw + 9, ch + 8); g.setLineDash([]); }
+    G.hit.push({ x, y, w: cw + 6, h: ch + 6, us: gr.us, side: u.side }); }
+  if (G.box) { const b = G.box; g.strokeStyle = '#f0d58a'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); g.setLineDash([]); g.fillStyle = 'rgba(240,213,138,.1)'; g.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }
+  for (const f of G.fx) { const a = (now - f.t) / 2000; if (a > 1) continue; const [x, y] = S(f.n); g.globalAlpha = 1 - a; g.font = '800 18px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = halo; g.strokeText(f.txt, x, y - 24 - a * 22); g.fillStyle = f.col; g.fillText(f.txt, x, y - 24 - a * 22); g.textAlign = 'left'; g.globalAlpha = 1; }
+}
+const me0 = () => G.sides[G.me];
+function hitAt(e) { let b = null; for (const h of G.hit || []) if (Math.abs(e.clientX - h.x) <= h.w / 2 && Math.abs(e.clientY - h.y) <= h.h / 2 && (!b || h.side === G.me)) b = h; return b; }
+function mapClick(e) {
+  if (!G || M.cam.moved) return; const [wx, wy] = M.cam.w(e.clientX, e.clientY), cell = cellAt(wx, wy), h = hitAt(e);
+  if (G.aim) { if (!barrage(G.me, cell)) fx(cell >= 0 ? cell : 0, me0().shells ? 'NOTHING IN REACH THERE' : 'NO BARRAGES LEFT', '#d1a94a'); G.aim = false; }
+  else if (G.pick >= 0) { if (cell >= 0 && !hostile(G.me, G.own[cell])) fx(cell, 'PICK ENEMY GROUND', '#d1a94a'); else if (cell >= 0 && !G.over) { const a = G.armies[G.pick]; a.order = 'advance'; a.obj = cell; a.tgt = -1; a.bad = {}; a.since = a.took = G.day; G.pick = -1; say(`The ${a.name} is ordered to advance on ${near(cell)}.`, G.me); runArmy(a); } }
+  else if (h && h.side === G.me) { const ids = h.us.map((u) => u.id), had = ids.every((i) => G.sel.has(i)); if (e.shiftKey) ids.forEach((i) => (had ? G.sel.delete(i) : G.sel.add(i))); else G.sel = had && G.sel.size === ids.length ? new Set() : new Set(ids); G.info = -1; $('dr').classList.remove('shut'); }
+  else if (G.sel.size && cell >= 0 && !G.over) { if (!passable(G.me, cell) || !orderMove(cell)) fx(cell, 'NO WAY THERE', '#d1a94a'); }
+  else { G.info = cell; G.sel.clear(); if (cell >= 0) $('dr').classList.remove('shut'); }
+  G.forceUI = true; ui();
+}
+function mapHover(e) {
+  if (!G) return; const [wx, wy] = M.cam.w(e.clientX, e.clientY), n = cellAt(wx, wy); if (n !== G.hov) { G.hov = n; if (G.sel.size) M.redraw(); } if (n < 0) return Kit.tip(null);
+  const c = C[n], o = G.own[n], us = G.at[n], sel = G.units.filter((u) => G.sel.has(u.id)); let hint = '';
+  if (sel.length && passable(G.me, n)) { const adj = sel.filter((u) => C[u.at].nb.includes(n)), foes = foesIn(n, G.me);
+    hint = foes.length ? (adj.length ? `<b>Click to attack.</b> Odds with the ${adj.length} of yours next to it: <b>${oddsAt(n, adj).r.toFixed(1)} to 1</b>` : '<b>Click to attack.</b> None of the selected divisions is next to it yet.') : '<b>Click to move here.</b>'; }
+  Kit.tip(`<b>${c.city ? c.city.name : near(n) + ' area'}</b> · ${NAME(o)}<br>${TERR[c.terr].n}${TERR[c.terr].d > 1 ? ', defence +' + Math.round((TERR[c.terr].d - 1) * 100) + '%' : ''}${us.length ? '<br>' + us.length + (us.length > 1 ? ' divisions' : ' division') + ' of ' + NAME(us[0].side) + ', ready ' + Math.round(us.reduce((q, u) => q + u.org, 0) / us.length) + '%' : ''}${hint ? '<hr>' + hint : ''}`, e.clientX, e.clientY);
+}
+
+/* ---- start and loop */
+function startScreen() {
+  let pick = 'ua:UA';
+  const opts = [['ua:UA', 'Ukraine', 'The southern front, January 2027. Fewer divisions, better ones, and a long line to hold.'], ['ua:RU', 'Russia', 'The same front from the other side. More infantry and far more armour.'], ['rnd:BL', 'A random war', 'Three invented states on the same land, with borders and wars rolled fresh each time. The same rules run it.']];
+  const draw = () => { $('start').style.display = 'grid';
+    $('start').innerHTML = `<div class="frame grainbg"><div class="ph">Draft A2 · the war of movement</div><div class="pb"><h1>The line and the gap</h1>
+      <p>Every counter on the map is a division. The pale line is the front. Break it, pour through, and close a ring behind the enemy: divisions with no way back to a depot wither and die.</p>
+      <div class="pick">${opts.map((o) => `<button class="opt ${pick === o[0] ? 'on' : ''}" data-p="${o[0]}"><b>${o[1]}</b><small>${o[2]}</small></button>`).join('')}</div>
+      <ol class="how"><li><b>Armies run themselves.</b> The cards at the bottom are your armies. On <b>Hold</b> the infantry keeps the line and the armour waits behind it.</li>
+        <li><b>To attack with an army:</b> press <b>Advance…</b> on its card, then click a place behind the enemy line. It pushes there by itself, when the odds allow.</li>
+        <li><b>To do it by hand:</b> click a counter (or an army’s name) to select, then click where it should go. Enemy in the way means attack. Shift-click adds to the selection; Shift and drag selects everything in a box.</li>
+        <li><b>Attack from several sides.</b> Each extra direction adds 12%. Rivers, forest, hills and towns favour the defender. Armour is for open country.</li>
+        <li><b>Readiness</b> is the green bar under a counter. A defender with none left retreats; with nowhere to retreat it is destroyed.</li>
+        <li><b>Supply:</b> a division must be joined to a depot through your own ground. Red ground is cut off, and what stands on it starves.</li>
+        <li><b>Barrage</b> (top right, or B): then click an enemy cell next to your line, just before you attack it.</li>
+        <li><b>Veterans:</b> gold pips on a counter. Divisions that have fought are worth up to a fifth more. The <b>staff report</b> on the right says what is going wrong.</li></ol>
+      <div class="row" style="margin-top:14px"><button class="btn on" id="go" style="font-size:18px;padding:10px 22px">Take command</button><span class="small">Space pauses, 1 2 3 set the speed, Esc deselects. Drag to pan, pinch or scroll to zoom.</span></div></div></div>`;
+    $('start').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { pick = b.dataset.p; draw(); }));
+    $('go').onclick = () => { const [s, me] = pick.split(':'); $('start').style.display = 'none'; newGame(s, me, (Math.random() * 1e9) | 0); const f = G.front[me]; $('dr').classList.remove('shut'); if (f.length) { M.cam.x = f.reduce((q, c) => q + C[c].x, 0) / f.length; M.cam.y = f.reduce((q, c) => q + C[c].y, 0) / f.length; M.cam.z = 1.25; M.cam.fit(); } G.forceUI = true; ui(); }; };
+  draw();
+}
+M = TH.mount($('map'), Object.assign({}, TH.PAL.staff, { tint: 0 }), () => TH.nodes.map(() => 'N'), overlay);
+let box = null; // Shift and drag draws a box; everything of yours inside it is selected
+$('map').addEventListener('pointerdown', (e) => { if (G && e.shiftKey) { e.stopImmediatePropagation(); box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY }; $('map').setPointerCapture(e.pointerId); } }, true);
+$('map').addEventListener('pointermove', (e) => { if (box) { e.stopImmediatePropagation(); box.x1 = e.clientX; box.y1 = e.clientY; G.box = box; M.redraw(); } }, true);
+$('map').addEventListener('pointerup', (e) => { if (!box) return; e.stopImmediatePropagation(); const b = box; box = null; G.box = null;
+  if (Math.abs(b.x1 - b.x0) + Math.abs(b.y1 - b.y0) < 8) { M.cam.moved = false; return mapClick(e); }
+  for (const h of G.hit || []) if (h.side === G.me && h.x >= Math.min(b.x0, b.x1) && h.x <= Math.max(b.x0, b.x1) && h.y >= Math.min(b.y0, b.y1) && h.y <= Math.max(b.y0, b.y1)) h.us.forEach((u) => G.sel.add(u.id));
+  G.info = -1; if (G.sel.size) $('dr').classList.remove('shut'); G.forceUI = true; ui(); }, true);
+$('map').addEventListener('pointerup', mapClick); $('map').addEventListener('pointermove', mapHover); $('map').addEventListener('pointerleave', () => Kit.tip(null));
+let acc = 0, last = performance.now();
+function loop() { const now = performance.now(), dt = Math.min(200, now - last); last = now; if (!G) return;
+  if (!G.paused && !G.over) { acc += dt; const stepMs = [0, 250, 100, 42][G.speed]; let n = 0; while (acc >= stepMs && n++ < 4) { acc -= stepMs; step(); } if (n) { if (G.t % 2 === 0) ui(); else M.redraw(); } }
+  G.fx = G.fx.filter((f) => now - f.t < 2000); if (!G.paused || G.fx.length) M.redraw(); }
+
+/* Self-check: war2.html?selftest plays random wars between invented states, and this theatre, with every army run by the computer, and checks the books. */
+function check(tag) { index();
+  for (const u of G.units) { console.assert(C[u.at] && (G.own[u.at] === u.side || u.retreat), tag + ': a division stands on ground that is not its side’s', u); console.assert(isFinite(u.str) && isFinite(u.org) && u.str > 0 && u.org >= -15 && u.org <= 100, tag + ': bad numbers', u); console.assert(u.path.every((n) => C[n]), tag + ': bad path'); }
+  for (const c of C) { const sides = [...new Set(G.at[c.i].filter((u) => !u.retreat).map((u) => u.side))]; console.assert(sides.every((a) => sides.every((b) => !hostile(a, b))), tag + ': enemies share a cell', c.i); console.assert(META[G.own[c.i]], tag + ': bad owner'); }
+}
+if (location.search.includes('selftest')) {
+  const res = [], t0 = performance.now();
+  for (let g = 0; g < 10; g++) { newGame(g < 7 ? 'rnd' : 'ua', g < 7 ? 'BL' : 'UA', 4000 + g * 13, true); const u0 = G.units.length; let flips = 0, own0 = G.own.slice();
+    const prof = []; for (let k = 0; k < 4 * 360; k++) { step(); if (k % 40 === 0) check('game ' + g + ' day ' + G.day); if (k % 240 === 239) prof.push(Object.values(G.sides).map((s) => vp(s.tag)).join('/')); }
+    flips = G.own.filter((o, i) => o !== own0[i]).length; check('game ' + g + ' end');
+    res.push(`${G.scn} ${g}: wars ${Object.keys(G.war).length / 2} | divisions ${u0} -> ${G.units.length} | cells changed hands ${flips} | every 60 days ${prof.join(' ')} | ${Object.values(G.sides).map((s) => s.tag + ' lost ' + s.lost + ' vp ' + G.vp0[s.tag] + '>' + vp(s.tag)).join(', ')}`); }
+  res.push('ms ' + Math.round(performance.now() - t0)); window.DIED = G.died; console.log('SELFTEST\n' + res.join('\n')); window.SELFTEST = res; document.title = 'selftest done'; G = null;
+}
+startScreen(); setInterval(loop, 30);
+</script>
+</body>
+</html>
