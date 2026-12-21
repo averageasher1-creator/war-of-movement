@@ -131,6 +131,7 @@ const friendsIn = (n, side) => G.at[n].filter((u) => !u.dead && u.side === side)
 function say(t, k) { G.diary.unshift({ d: G.day, t, k }); if (G.diary.length > 60) G.diary.pop(); }
 function fx(n, txt, col) { if (!G.auto && G.fx.length < 30) G.fx.push({ n, txt, col, t: performance.now() }); }
 const ord = (k) => k + (k % 100 > 10 && k % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][k % 10] || 'th');
+const divs = (n) => n + (n === 1 ? ' division' : ' divisions'), are = (n) => (n === 1 ? 'is' : 'are');
 
 function newGame(scn, me, seed, auto) {
   rnd = seeded(seed);
@@ -235,7 +236,7 @@ function step() { // a quarter of a day
 function daily() {
   if (G.dirty) fronts(); supply();
   for (const tag in G.sides) { const s = G.sides[tag], cut = G.units.filter((u) => u.side === tag && u.sup === 0 && !u.dead); // a ring has closed, or grown
-    if (cut.length > (s.cutN || 0)) { if (tag === G.me) { say(`${cut.length} of your divisions are cut off near ${near(cut[0].at)}.`, tag); fx(cut[0].at, 'CUT OFF', '#ff6a55'); } else if (hostile(tag, G.me)) { say(`${cut.length} divisions of ${NAME(tag)} are cut off near ${near(cut[0].at)}.`, G.me); fx(cut[0].at, 'POCKET: ' + cut.length + ' CUT OFF', '#8fd08a'); } }
+    if (cut.length > (s.cutN || 0)) { if (tag === G.me) { say(`${cut.length} of your divisions ${are(cut.length)} cut off near ${near(cut[0].at)}.`, tag); fx(cut[0].at, 'CUT OFF', '#ff6a55'); } else if (hostile(tag, G.me)) { say(`${divs(cut.length)} of ${NAME(tag)} ${are(cut.length)} cut off near ${near(cut[0].at)}.`, G.me); fx(cut[0].at, 'POCKET: ' + cut.length + ' CUT OFF', '#8fd08a'); } }
     s.cutN = cut.length; if (G.t % 16 === 0) s.shells = Math.min(6, s.shells + 1); }
   for (const u of G.units) { if (u.dead) continue; const busy = u.fight >= 0 || G.battles[u.at];
     if (u.sup === 0) { u.org = Math.max(0, u.org - 8); u.str -= 4; if (u.str <= 5) destroy(u, 'starved out in a pocket'); continue; }
@@ -315,7 +316,7 @@ function runArmy(a) {
   if (r >= thr || (going && r >= thr * 0.6)) { adj.forEach((u) => setPath(u, [T])); a.wait = 0; a.note = `attacking near ${near(T)} at ${r.toFixed(1)} to 1`; }
   else { if (G.sides[a.side].ai && adj.length && r >= thr * 0.55) barrage(a.side, T);
     for (const u of adj) if (u.fight === T || u.path[0] === T) { u.path = []; u.fight = -1; }
-    a.note = coming ? `massing near ${near(T)}: ${coming} more on the way, odds ${r.toFixed(1)} to 1 so far (attacks at ${thr})` : `waiting near ${near(T)}: odds ${r.toFixed(1)} to 1, it attacks at ${thr}. Rush, or send it more divisions`;
+    a.note = coming ? `massing near ${near(T)}: ${coming} more on the way, odds ${r.toFixed(1)} to 1 so far (attacks at ${thr})` : `waiting near ${near(T)}: odds ${r.toFixed(1)} to 1, it attacks at ${thr}. ${a.mode < 2 ? 'Rush, or send' : 'Send'} it more divisions`;
     if (!coming && ++a.wait > 5) { a.bad[T] = G.day + 10; a.tgt = -1; a.wait = 0; } } // six days of waiting: look for another place
 }
 function think(a) { // the enemy's armies: each decides for itself, on what it sees in front of it and its side's temper
@@ -349,7 +350,7 @@ function ui() {
   const B = $('banner'); B.style.display = G.over || G.pick >= 0 || G.aim ? 'flex' : 'none';
   B.innerHTML = G.over ? `<div style="max-width:560px"><b style="font:800 24px var(--head);text-transform:uppercase">${G.over.title}</b><div class="small" style="font-weight:400">${G.over.text}</div></div><button class="btn" onclick="startScreen()">Play again</button>` : G.pick >= 0 ? `Click the place the ${G.armies[G.pick].name} should advance on.<button class="btn" data-q="nopick">Cancel</button>` : G.aim ? `Barrage: click an enemy-held cell next to your line. ${me.shells} left.<button class="btn" data-q="nopick">Cancel</button>` : '';
   const A = $('armies'); if (!A.matches(':hover') || G.forceUI) A.innerHTML = G.armies.filter((a) => a.side === G.me).map((a) => { const us = armyUnits(a), rd = us.length ? us.reduce((q, u) => q + u.org, 0) / us.length : 0, fighting = us.filter((u) => u.fight >= 0).length, hit = us.filter((u) => G.battles[u.at]).length, all = us.length && us.every((u) => G.sel.has(u.id));
-    return `<div class="frame grainbg army ${all ? 'sel' : ''}"><h5 data-q="selarmy" data-i="${a.id}" data-tip="Select every division of the ${a.name}.">${a.name}<span class="sp"></span><small style="font:400 12px var(--type);text-transform:none;letter-spacing:0">${us.filter((u) => u.type === 'inf').length} inf · ${us.filter((u) => u.type === 'arm').length} arm</small></h5>
+    return `<div class="frame grainbg army ${all ? 'sel' : ''}"><h5 data-q="selarmy" data-i="${a.id}" data-tip="Select every division of the ${a.name}.">${a.name}<span class="sp"></span><small style="font:400 12px var(--body);text-transform:none;letter-spacing:0">${us.filter((u) => u.type === 'inf').length} inf · ${us.filter((u) => u.type === 'arm').length} arm</small></h5>
       <div class="small">${a.order === 'advance' ? `<b class="good">Advancing on ${near(a.obj)}</b>: ${a.note || 'starting'}` : 'Holding the line'} · ready ${Math.round(rd)}%${fighting ? ` · <b class="warn">${fighting} attacking</b>` : ''}${hit ? ` · <b class="red">${hit} under attack</b>` : ''}</div>
       <div class="seg"><button class="btn ${a.order === 'hold' ? 'on' : ''}" data-q="hold" data-i="${a.id}" data-tip="<b>Hold the line</b><br>The infantry spreads along this army’s part of the front by itself, thickest where the enemy is thickest and at towns. The armour waits behind and goes for anything that breaks through.">Hold</button><button class="btn ${a.order === 'advance' ? 'on' : ''}" data-q="adv" data-i="${a.id}" data-tip="<b>Advance</b><br>Press this, then click a place on the map. The armour and some infantry mass next to one enemy cell on the way there and attack it together once the odds are good enough; then the next cell. The card says what they are doing and, if they are waiting, why. The rest keep the line.">Advance…</button></div>
       <div class="seg">${['Careful', 'Balanced', 'Rush'].map((t, k) => `<button class="btn ${a.mode === k ? 'on' : ''}" data-q="mode" data-i="${a.id}" data-j="${k}" data-tip="${['Attacks only at 1.4 to 1 or better, with the armour and at least two infantry divisions.', 'Attacks at about even odds, with the armour and at least four infantry divisions.', 'Attacks at 0.85 to 1, with the armour and at least six infantry divisions taken out of the line. Fast, costly, and it leaves the line thin.'][k]}">${t}</button>`).join('')}</div></div>`; }).join('');
@@ -357,8 +358,8 @@ function ui() {
 }
 function report() { // what is going wrong, why, and what can be done
   const out = [], mine = G.armies.filter((a) => a.side === G.me), cutMine = G.units.filter((u) => u.side === G.me && u.sup === 0);
-  if (cutMine.length) out.push(`<li><b class="red">${cutMine.length} of your divisions are cut off</b> near ${near(cutMine[0].at)} (red ground). They lose 4 strength a day and are trying to break out. <i>Do: attack toward them to reopen the way, now.</i></li>`);
-  for (const tag in G.sides) if (hostile(tag, G.me)) { const cut = G.units.filter((u) => u.side === tag && u.sup === 0); if (cut.length) out.push(`<li><b class="good">${cut.length} divisions of ${NAME(tag)} are in a pocket</b> near ${near(cut[0].at)}. <i>Do: keep the ring shut. They starve in about three weeks, sooner if attacked.</i></li>`); }
+  if (cutMine.length) out.push(`<li><b class="red">${cutMine.length} of your divisions ${are(cutMine.length)} cut off</b> near ${near(cutMine[0].at)} (red ground). Each loses 4 strength a day and tries to break out. <i>Do: attack toward them to reopen the way, now.</i></li>`);
+  for (const tag in G.sides) if (hostile(tag, G.me)) { const cut = G.units.filter((u) => u.side === tag && u.sup === 0); if (cut.length) out.push(`<li><b class="good">${divs(cut.length)} of ${NAME(tag)} ${are(cut.length)} in a pocket</b> near ${near(cut[0].at)}. <i>Do: keep the ring shut. A pocket starves in about three weeks, sooner if attacked.</i></li>`); }
   for (const a of mine) { const us = armyUnits(a), gaps = a.front.filter((c) => !G.at[c].some((u) => u.side === G.me)).length, rd = us.length ? us.reduce((q, u) => q + u.org, 0) / us.length : 100;
     if (gaps > 1) out.push(`<li><b class="warn">The ${a.name} has ${gaps} cells of front with nobody in them.</b> The enemy can walk through. <i>Do: transfer divisions to it, or put it back on Hold if it is advancing on Rush.</i></li>`);
     if (rd < 45) out.push(`<li><b class="warn">The ${a.name} is worn out</b> (ready ${Math.round(rd)}%). <i>Do: put it on Hold for ten days.</i></li>`);
@@ -390,7 +391,7 @@ document.addEventListener('click', (e) => {
   else if (d.q) { const a = G.armies[+d.i], sel = G.units.filter((u) => G.sel.has(u.id));
     if (d.q === 'selarmy') { G.sel = new Set(armyUnits(a).map((u) => u.id)); G.info = -1; $('dr').classList.remove('shut'); }
     else if (d.q === 'desel') G.sel.clear(); else if (d.q === 'nopick') { G.pick = -1; G.aim = false; } else if (G.over) return;
-    else if (d.q === 'hold') { a.order = 'hold'; a.obj = -1; } else if (d.q === 'adv') G.pick = a.id; else if (d.q === 'mode') a.mode = +d.j;
+    else if (d.q === 'hold') { a.order = 'hold'; a.obj = -1; } else if (d.q === 'adv') G.pick = a.id; else if (d.q === 'mode') { if (a.mode !== +d.j) { a.mode = +d.j; a.wait = 0; if (a.order === 'advance') runArmy(a); } }
     else if (d.q === 'halt') sel.forEach((u) => { if (!u.retreat) { u.path = []; u.fight = -1; u.manual = false; } });
     else if (d.q === 'pin') sel.forEach((u) => { if (!u.retreat) { u.pin = true; u.path = []; u.fight = -1; u.manual = false; } });
     else if (d.q === 'xfer') sel.forEach((u) => { u.army = a.id; u.pin = u.manual = false; u.goal = -1; });
