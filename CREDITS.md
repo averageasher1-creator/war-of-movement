@@ -4,7 +4,7 @@
 Barlow and Barlow Condensed (SIL Open Font License), Anton (SIL Open Font License), Special Elite (Apache 2.0). See `shared/fonts/OFL.txt`.
 
 ## Sound and music
-Real recordings, all CC0 (public domain, no credit required), cut into short clips in `shared/sfx/`.
+Real recordings, all CC0 (public domain, no credit required), cut into short clips in `shared/sfx/` by `tools/make-sfx.py`. Every file used is listed in `audio/SOURCES.md`.
 - Guns, explosions, small arms, radio, bell and clicks: the Red Library, film sound effects from USC Cinema and the Sunset Editorial collection. https://archive.org/details/Red_Library_Explosions
 - Strings, brass and drums: VSCO 2 Community Edition by Versilian Studios. https://github.com/sgossner/VSCO-2-CE
 - The music is written by `shared/sound.js` while you play, on those instruments.
