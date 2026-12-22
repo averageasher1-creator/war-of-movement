@@ -52,7 +52,7 @@
 
   /* ---- audio slots: audio/<slot>.mp3 plays if the file is there. */
   let playing = null;
-  K.audio = function (slot) { K.stopAudio(); try { playing = new Audio('audio/' + slot + '.mp3'); playing.volume = 0.8; playing.play().catch(() => {}); } catch (e) { /* no file yet */ } };
+  K.audio = function (slot, otherwise) { K.stopAudio(); try { const a = (playing = new Audio('audio/' + slot + '.mp3')); a.volume = 0.8; a.play().catch(() => { if (playing === a && otherwise) otherwise(); }); } catch (e) { /* no file yet */ } }; // otherwise: what to play while the slot is empty
   K.stopAudio = function () { if (playing) { playing.pause(); playing = null; } };
 
   /* ---- painted scenes: layered silhouettes in black, blood red and bone */
@@ -126,15 +126,15 @@
   };
   K.scene = (name, seed) => (SC[name] || SC.front)(seed);
 
-  /* ---- superevent: full screen, rare. o: {kicker, title, quote, cite, body, bullets, button, scene, seed, audio, onClose} */
+  /* ---- superevent: full screen, rare. o: {kicker, title, quote, cite, body, bullets, button, scene, seed, audio, onClose}, and if wanted art (an element to show instead of the scene) and cue (what to play while the audio slot is empty) */
   K.superevent = function (o) {
     const el = document.createElement('div'); el.className = 'super';
-    el.innerHTML = `${K.scene(o.scene, o.seed)}<div class="sgrain grainbg"></div>
+    el.innerHTML = `${o.art ? '' : K.scene(o.scene, o.seed)}<div class="sgrain grainbg"></div>
       <div class="stop"><span class="skick">${esc(o.kicker)}</span><h1>${o.title}</h1></div>
       <div class="sbot"><blockquote>&ldquo;${esc(o.quote)}&rdquo;<cite>${esc(o.cite)}</cite></blockquote>
       <div class="sside"><p>${o.body}</p>${o.bullets ? '<ul>' + o.bullets.map((b) => `<li>${b}</li>`).join('') + '</ul>' : ''}
       <button class="sgo">${esc(o.button)}</button><div class="saud" data-tip="Drop a track at audio/${esc(o.audio)}.mp3 and it plays when this screen opens.">Music slot: audio/${esc(o.audio)}.mp3</div></div></div>`;
-    document.body.appendChild(el); K.audio(o.audio);
+    if (o.art) el.prepend(o.art); document.body.appendChild(el); K.audio(o.audio, o.cue);
     el.querySelector('.sgo').onclick = () => { K.stopAudio(); el.remove(); if (o.onClose) o.onClose(); };
     return el;
   };

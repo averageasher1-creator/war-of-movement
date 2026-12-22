@@ -185,7 +185,7 @@
   /* Camera: drag to pan, wheel or pinch to zoom, two-finger scroll to pan. cam.s(x,y) world to screen. */
   TH.camera = function (el, onChange) {
     const cam = { x: W / 2, y: H / 2, z: 1, moved: false };
-    const fit = () => { cam.z = Math.max(cam.z, Math.min(el.clientWidth / W, el.clientHeight / H) * 0.9); cam.z = Math.min(cam.z, 4); cam.x = Math.max(0, Math.min(W, cam.x)); cam.y = Math.max(0, Math.min(H, cam.y)); onChange(); };
+    const fit = () => { cam.z = Math.max(cam.z, Math.min(el.clientWidth / W, el.clientHeight / H) * 0.9); cam.z = Math.min(cam.z, cam.max || 4); cam.x = Math.max(0, Math.min(W, cam.x)); cam.y = Math.max(0, Math.min(H, cam.y)); onChange(); };
     cam.s = (x, y) => [(x - cam.x) * cam.z + el.clientWidth / 2, (y - cam.y) * cam.z + el.clientHeight / 2];
     cam.w = (sx, sy) => [(sx - el.clientWidth / 2) / cam.z + cam.x, (sy - el.clientHeight / 2) / cam.z + cam.y];
     cam.fit = fit;
@@ -197,7 +197,7 @@
       e.preventDefault();
       if (e.ctrlKey || e.deltaMode || Math.abs(e.deltaY) >= 50 && !e.deltaX) { // pinch, or a real mouse wheel: zoom about the pointer
         const r = el.getBoundingClientRect(), [wx, wy] = cam.w(e.clientX - r.left, e.clientY - r.top), k = Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016));
-        cam.z = Math.max(0.3, Math.min(4, cam.z * k)); const [nx, ny] = cam.w(e.clientX - r.left, e.clientY - r.top); cam.x += wx - nx; cam.y += wy - ny;
+        cam.z = Math.max(0.3, Math.min(cam.max || 4, cam.z * k)); const [nx, ny] = cam.w(e.clientX - r.left, e.clientY - r.top); cam.x += wx - nx; cam.y += wy - ny;
       } else { cam.x += e.deltaX / cam.z; cam.y += e.deltaY / cam.z; }
       fit();
     }, { passive: false });
