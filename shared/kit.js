@@ -14,11 +14,18 @@
     tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, x + 16)) + 'px';
     tipEl.style.top = Math.max(4, y + 20 + h > innerHeight ? y - h - 10 : y + 20) + 'px';
   };
+  let wait = 0, asked = false, touched = [0, 0];
   document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') { if (Math.hypot(e.clientX - touched[0], e.clientY - touched[1]) > 10) clearTimeout(wait); return; }
     const t = e.target.closest && e.target.closest('[data-tip]');
     if (t) K.tip(t.dataset.tip, e.clientX, e.clientY); else if (!e.target.closest || !e.target.closest('canvas')) K.tip(null);
   });
-  document.addEventListener('pointerdown', () => K.tip(null), true);
+  document.addEventListener('pointerdown', (e) => { // a finger cannot hover: it asks by holding a button for a moment, and lifting it then does not press the button. On anything that is no button a touch is enough
+    if (tipEl && tipEl.contains(e.target)) return; K.tip(null); clearTimeout(wait); asked = false; touched = [e.clientX, e.clientY]; const t = e.pointerType === 'touch' && e.target.closest('[data-tip]'), b = e.target.closest('button'); if (!t) return;
+    const ask = () => { asked = !!b; K.tip(t.dataset.tip, ...touched); const w = tipEl.offsetWidth, h = tipEl.offsetHeight; tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, touched[0] - w / 2)) + 'px'; tipEl.style.top = (touched[1] > h + 34 ? touched[1] - h - 28 : touched[1] + 34) + 'px'; }; if (b) wait = setTimeout(ask, 450); else ask();
+  }, true);
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => clearTimeout(wait), true);
+  document.addEventListener('click', (e) => { if (asked) { asked = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
   /* ---- icons: stroke glyphs on a 24 grid, no emoji */
   const IC = {

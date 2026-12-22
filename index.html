@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#07090c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Draft A2: the war of movement</title>
-<link rel="stylesheet" href="shared/war.css?v=9">
+<link rel="stylesheet" href="shared/war.css?v=10">
 <script>addEventListener('error', (e) => { if (e.target.tagName === 'SCRIPT' && !sessionStorage.again) { sessionStorage.again = 1; location.reload(); } }, true); // one file that did not arrive must not leave a dead page: load it again, once</script>
 </head>
 <body class="cine">
@@ -18,8 +18,12 @@
   <label>Ground</label><div class="seg"><button class="bt" data-set="ground" data-v="night">Night</button><button class="bt" data-set="ground" data-v="mud">Autumn</button><button class="bt" data-set="ground" data-v="winter">Winter</button></div>
   <label>Sound</label><div class="seg"><button class="bt" data-set="sound" data-v="0">Off</button><button class="bt" data-set="sound" data-v="0.45">Quiet</button><button class="bt" data-set="sound" data-v="1">Full</button></div>
   <label>Music</label><div class="seg"><button class="bt" data-set="music" data-v="0">Off</button><button class="bt" data-set="music" data-v="0.45">Quiet</button><button class="bt" data-set="music" data-v="1">Full</button></div>
-  <label>Left click also gives orders</label><div class="seg"><button class="bt" data-set="lmb" data-v="0" data-tip="As in Hearts of Iron 4: left click selects, right click moves and attacks.">Off</button><button class="bt" data-set="lmb" data-v="1" data-tip="For a trackpad without a right button: with divisions selected, a left click moves and attacks too.">On</button></div></div></div>
-<div id="keys" class="sheet"><div class="ph"><span>Keys, as in Hearts of Iron 4</span><button data-shut="keys" aria-label="Close">✕</button></div><div class="pb">
+  <div class="seg more"><button class="bt" data-sheet="keys">How to play</button><button class="bt" data-sheet="new">Another war</button></div>
+  <label class="nt">Left click also gives orders</label><div class="seg nt"><button class="bt" data-set="lmb" data-v="0" data-tip="As in Hearts of Iron 4: left click selects, right click moves and attacks.">Off</button><button class="bt" data-set="lmb" data-v="1" data-tip="For a trackpad without a right button: with divisions selected, a left click moves and attacks too.">On</button></div></div></div>
+<div id="keys" class="sheet"><div class="ph"><span class="nt">Keys, as in Hearts of Iron 4</span><span class="tch">How to play with your fingers</span><button data-shut="keys" aria-label="Close">✕</button></div><div class="pb tch">
+  <p><b>Tap a division</b> to select everyone in that place. Tap it twice to take the whole army, or tap an army’s card.</p><p><b>Tap an enemy</b> to see the odds and the reasons for them. <b>Tap again</b> and your divisions attack. It is the same for every order: the first tap shows, the second one does.</p>
+  <p><b>Build up an attack:</b> while you look at an enemy, tap your other divisions beside it. They join, and the odds change at once.</p><p><b>Drag a selected division</b> to where it should go, also into a place that you already hold. Drag it back before you let go, and nothing happens.</p>
+  <p><b>Select</b> lets you tap several divisions one after the other, or drag a box around them. <b>Clear</b> lets go of them.</p><p><b>One finger</b> moves the map, <b>two fingers</b> zoom.</p><p><b>Hold a finger</b> on any button to read what it does.</p></div><div class="pb nt">
   <p><b>Left button:</b> click selects everyone in that place, drag draws a box, Shift adds, a double-click takes the whole army.</p><p><b>Right button:</b> move or attack. With <kbd>Shift</kbd> it adds another stop. With <kbd>Ctrl</kbd> it fires a barrage there. On an army’s card it gives that army the selected divisions.</p>
   <p><kbd>Z</kbd> front line: back into the line, and hold it</p><p><kbd>X</kbd> offensive line: then click the place to attack</p><p><kbd>Shift</kbd> + <kbd>X</kbd> spearhead: go in now, whatever the odds, without waiting for the rest</p><p><kbd>Del</kbd> delete the attack order</p>
   <p><kbd>H</kbd> or <kbd>Ctrl</kbd> + <kbd>H</kbd> halt: stay exactly here until <kbd>Z</kbd></p><p><kbd>S</kbd> keep half of the selection</p><p><kbd>Esc</kbd> deselect, cancel or close</p>
@@ -27,6 +31,6 @@
   <p><kbd>Space</kbd> pause, <kbd>+</kbd> <kbd>−</kbd> speed</p><p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move the map, <kbd>Home</kbd> <kbd>End</kbd> zoom, <kbd>Backspace</kbd> your capital</p><p>The middle button drags the map and the wheel zooms. On a trackpad, two fingers move the map and a pinch zooms.</p>
   <p class="dim">Fall back and Battles have no key in Hearts of Iron 4, so they are buttons only.</p></div></div>
 <div id="start"></div><div id="load">Laying out the map</div>
-<script src="shared/kit.js?v=9"></script><script src="shared/theatre.js?v=9"></script><script src="shared/skin.js?v=9"></script><script src="shared/war.js?v=9"></script><script src="shared/warmap.js?v=9"></script><script src="shared/warfx.js?v=9"></script><script src="shared/sound.js?v=9"></script><script src="shared/moment.js?v=9"></script><script src="shared/warui.js?v=9"></script>
+<script src="shared/kit.js?v=10"></script><script src="shared/theatre.js?v=10"></script><script src="shared/skin.js?v=10"></script><script src="shared/war.js?v=10"></script><script src="shared/warmap.js?v=10"></script><script src="shared/warfx.js?v=10"></script><script src="shared/sound.js?v=10"></script><script src="shared/moment.js?v=10"></script><script src="shared/warui.js?v=10"></script>
 </body>
 </html>

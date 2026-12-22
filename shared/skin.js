@@ -62,14 +62,20 @@ globalThis.Skin = (() => {
     battle: 'M3 3l4 .6L25 21.800l1.9-1.9 1.9 1.9-2.8 2.8 3.3 3.3-1.6 1.6-3.3-3.3-2.8 2.8-1.9-1.9 1.9-1.900L3.6 7zM29 3l-4 .6-7.7 7.9 2.7 2.700L28.4 7zM12.7 16.800L7 21.800l-1.9-1.9-1.9 1.900L6 24.600l-3.3 3.3 1.6 1.6 3.3-3.3 2.8 2.8 1.9-1.9-1.9-1.9 5-5.100z',
     cut: 'M3.5 11h9v3.400H7v3.200h5.500V21h-9zM19.5 11h9v10h-9v-3.400H25v-3.200h-5.500zM14.2 3.500h3.600L16 10zM14.2 28.500h3.600L16 22z', hour: 'M7.5 3h17v3.800c0 4-3.2 6.5-5.8 9.2 2.6 2.7 5.8 5.2 5.8 9.200V29h-17v-3.800c0-4 3.2-6.5 5.8-9.2-2.6-2.7-5.8-5.2-5.8-9.200zM11 6.200c.4 2 2.6 3.9 5 6.2 2.4-2.3 4.6-4.2 5-6.200z',
     ring: wheel(16, 16, 13.5) + wheel(16, 16, 9.6) + wheel(16, 16, 4), tired: 'M4 5h6.200v22H4zM12.9 12h6.200v15h-6.200zM21.8 20H28v7h-6.200z', gap: 'M2 12.500h9.500v7H2zM20.5 12.500H30v7h-9.500zM14.6 3h2.800v8h-2.800zM14.6 21h2.800v8h-2.800z', down: 'M16 29.500L6.5 18.700h5.700V3h7.600v15.700h5.700z',
+    box: 'M3 3h9v3.400H6.400V12H3zM20 3h9v9h-3.400V6.400H20zM3 20h3.400v5.600H12V29H3zM25.600 20H29v9h-9v-3.400h5.600zM14.300 9.500h3.400v4.800h4.800v3.400h-4.800v4.800h-3.400v-4.800H9.500v-3.400h4.800z', none: 'M7 3.600L16 12.600 25 3.600 28.400 7 19.400 16 28.400 25 25 28.400 16 19.400 7 28.400 3.600 25 12.600 16 3.600 7z',
     gear: gear(), keys: 'M2 8h28v16H2zM5 11v2.600h2.600V11zM10 11v2.600h2.600V11zM15 11v2.600h2.600V11zM20 11v2.600h2.600V11zM25 11v2.600h2.200V11zM7 18.400V21h18v-2.600z', flag: 'M5.5 2.500h2.800v27H5.500zM10 4h17.500l-4.6 6 4.6 6H10z', play: 'M8 4l19 12L8 28z', pause: 'M7 4h6.600v24H7zM18.4 4H25v24h-6.600z', fast: 'M4 6l11 10L4 26zM17 6l11 10-11 10z',
   };
   { const upper = (dx, dy) => ICON.soldier.filter((p, i) => i === 0 || i > 4).map(([d, t]) => [d.replace(/^M([\d.]+) ([\d.]+)/, (_, x, y) => `M${+x + dx} ${+y + dy}`), t]), low = ICON.soldier; ICON.kneel.push(...upper(0, 4.4)); ICON.run.push(...upper(0.8, 0.5)); console.assert(low.length > 8, 'the soldier has changed: kneel and run take their upper body from it'); } // the same man on one knee, and running
+  /* Draws a picture softened. Safari has no filter for pictures on a canvas, so there it is laid down many times, each a little further along: first across, then down. */
+  const FILTER = 'filter' in CanvasRenderingContext2D.prototype, spare = {};
+  function blur(g, src, px) { const w = src.width, h = src.height; if (FILTER) { g.filter = `blur(${px}px)`; g.drawImage(src, 0, 0); g.filter = 'none'; return; }
+    const [a, b] = (spare[w + 'x' + h] = spare[w + 'x' + h] || [0, 1].map(() => { if (w * h < 5e4) return canvas(w, h).getContext('2d'); const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); })), n = Math.ceil(px * 2.6), k = []; let sum = 0; for (let i = -n; i <= n; i++) { k.push(Math.exp(-i * i / (2 * px * px))); sum += k[i + n]; }
+    for (const [to, from, x, y] of [[a, src, 1, 0], [b, a.canvas, 0, 1]]) { to.globalCompositeOperation = 'copy'; k.forEach((v, i) => { to.globalAlpha = v / sum; to.drawImage(from, x * (i - n), y * (i - n)); to.globalCompositeOperation = 'lighter'; }); } g.drawImage(b.canvas, 0, 0); }
   const cache = {};
   function stamp(name, base, px, o = {}) { // the shape as a small piece of cast metal; a shape in parts is laid down part by part, so arms and guns stand out from what is behind them
     const key = [name, base, px, o.deep, o.tone].join(); if (cache[key]) return cache[key]; const n = Math.round(px * S * 1.5), out = canvas(n, n), z = out.getContext('2d'), I = ICON[name], hard = Array.isArray(I) ? 70 : 26;
     for (const [d, tone] of Array.isArray(I) ? I : [[I, 1]]) { const a = canvas(n, n), g = a.getContext('2d'); g.scale(n / 32, n / 32); g.fill(new Path2D(d), 'evenodd');
-      const b = canvas(n, n), q = b.getContext('2d'); q.filter = `blur(${n / hard}px)`; q.drawImage(a, 0, 0); const A = g.getImageData(0, 0, n, n).data, B = q.getImageData(0, 0, n, n).data, D = (o.deep || 1) * n / 13 * (hard > 26 ? 0.5 : 1), l = o.tone ? tone : 1;
+      const b = canvas(n, n), q = b.getContext('2d'); blur(q, a, n / hard); const A = g.getImageData(0, 0, n, n).data, B = q.getImageData(0, 0, n, n).data, D = (o.deep || 1) * n / 13 * (hard > 26 ? 0.5 : 1), l = o.tone ? tone : 1;
       const m = lit(n, n, (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : B[(y * n + x) * 4 + 3] / 255 * D + fbm(x / 6, y / 6, 64, 3, 2) * 0.7), (x, y) => { const al = A[(y * n + x) * 4 + 3] / 255; if (!al) return null; const v = l * (1.12 - 0.3 * y / n) * (0.86 + 0.28 * fbm(x / 20, y / 20, 32, 8, 3)); return [base[0] * v, base[1] * v, base[2] * v, al]; }, 0.3);
       z.shadowColor = 'rgba(0,0,0,.95)'; z.shadowBlur = n / (hard > 26 ? 44 : 24); z.shadowOffsetY = n / (hard > 26 ? 70 : 32); z.drawImage(m, 0, 0); }
     return (cache[key] = out); }
@@ -77,5 +83,5 @@ globalThis.Skin = (() => {
 
   /* A flag as a piece of cloth: stripes from the top, or a plain field. */
   function flag(rows, w, h) { const W = w * S, H = h * S, wave = (x, y) => Math.sin(x / W * 9 + y / H * 1.3) * 5 * (0.3 + x / W) + Math.sin(x / W * 17 - y / H * 2) * 1.6 + fbm(x / 60, y / 60, 16, 2, 3) * 7; return url(lit(W, H, wave, (x, y) => { const c = rows[Math.min(rows.length - 1, Math.floor((y + 3 * Math.sin(x / W * 8)) / H * rows.length + 0.0001))] || rows[0], v = 0.8 + 0.28 * fbm(x / 40, y / 40, 16, 12, 4) - 0.12 * (fbm(x / 3, y / 3, 200, 19, 1)); return [c[0] * v, c[1] * v, c[2] * v, 1, 0]; })); }
-  return { S, plate, frame, key, icon, stamp, flag, lit, fbm, canvas, url, ICON };
+  return { S, plate, frame, key, icon, stamp, flag, lit, fbm, canvas, url, blur, ICON };
 })();

@@ -4,7 +4,7 @@ A playable draft of the war system for a grand strategy game in the making. No i
 
 **Play it:** https://averageasher1-creator.github.io/war-of-movement/
 
-Pick Ukraine, Russia or a random war between three invented states. The keyboard button at the top lists all the keys. Best on a laptop or desktop; it is not built for phones yet. A war is not saved when you close or reload the page.
+Pick Ukraine, Russia or a random war between three invented states. The keyboard button at the top lists all the keys. It also plays by touch on a phone or tablet: tap your divisions, tap an enemy to see the odds, tap it again to attack. The touch version is new, so say what does not work. A war is not saved when you close or reload the page.
 
 This is a rough prototype of the combat only. The map is hand-drawn and not accurate, and the numbers are still being balanced. Feedback is welcome: open an issue and say what was fun, what was confusing and what felt unfair.
 

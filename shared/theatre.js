@@ -184,15 +184,17 @@
 
   /* Camera: drag to pan, wheel or pinch to zoom, two-finger scroll to pan. cam.s(x,y) world to screen. */
   TH.camera = function (el, onChange) {
-    const cam = { x: W / 2, y: H / 2, z: 1, moved: false };
-    const fit = () => { cam.z = Math.max(cam.z, Math.min(el.clientWidth / W, el.clientHeight / H) * 0.9); cam.z = Math.min(cam.z, cam.max || 4); cam.x = Math.max(0, Math.min(W, cam.x)); cam.y = Math.max(0, Math.min(H, cam.y)); onChange(); };
-    cam.s = (x, y) => [(x - cam.x) * cam.z + el.clientWidth / 2, (y - cam.y) * cam.z + el.clientHeight / 2];
-    cam.w = (sx, sy) => [(sx - el.clientWidth / 2) / cam.z + cam.x, (sy - el.clientHeight / 2) / cam.z + cam.y];
-    cam.fit = fit;
-    let drag = null;
-    el.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; cam.moved = false; el.setPointerCapture(e.pointerId); });
-    el.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 5) cam.moved = true; if (cam.moved) { cam.x = drag.cx - dx / cam.z; cam.y = drag.cy - dy / cam.z; fit(); } });
-    el.addEventListener('pointerup', () => { drag = null; });
+    let w = el.clientWidth, h = el.clientHeight; const cam = { x: W / 2, y: H / 2, z: 1, moved: false, on: new Map() }, low = () => Math.min(w / W, h / H) * 0.9; // on: the fingers on the map, or the mouse with a button down. w, h: remembered, because asking the page for them thousands of times a frame is slow
+    const fit = () => { w = el.clientWidth; h = el.clientHeight; cam.z = Math.max(cam.z, low()); cam.z = Math.min(cam.z, cam.max || 4); cam.x = Math.max(0, Math.min(W, cam.x)); cam.y = Math.max(0, Math.min(H, cam.y)); onChange(); };
+    cam.s = (x, y) => [(x - cam.x) * cam.z + w / 2, (y - cam.y) * cam.z + h / 2];
+    cam.w = (sx, sy) => [(sx - w / 2) / cam.z + cam.x, (sy - h / 2) / cam.z + cam.y];
+    cam.fit = fit; new ResizeObserver(fit).observe(el);
+    let from = null; const grip = () => { const [a, b = a] = cam.on.values(); return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }, hold = () => { from = cam.on.size ? { ...grip(), cx: cam.x, cy: cam.y, cz: cam.z } : null; };
+    el.addEventListener('pointerdown', (e) => { if (e.isPrimary) cam.on.clear(); cam.on.set(e.pointerId, [e.clientX, e.clientY]); cam.moved = cam.on.size > 1; hold(); el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', (e) => { if (!cam.on.has(e.pointerId)) return; cam.on.set(e.pointerId, [e.clientX, e.clientY]); const p = grip();
+      if (!cam.moved) { if (Math.abs(p.x - from.x) + Math.abs(p.y - from.y) <= (e.pointerType === 'mouse' ? 5 : 12)) return; cam.moved = true; hold(); } // a finger is never quite still
+      if (from.d && p.d) cam.z = Math.max(0.3, low(), Math.min(cam.max || 4, from.cz * p.d / from.d)); cam.x = from.cx + (from.x - w / 2) / from.cz - (p.x - w / 2) / cam.z; cam.y = from.cy + (from.y - h / 2) / from.cz - (p.y - h / 2) / cam.z; fit(); }); // two fingers zoom: the ground under them stays under them
+    for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, (e) => { cam.on.delete(e.pointerId); hold(); });
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (e.ctrlKey || e.deltaMode || Math.abs(e.deltaY) >= 50 && !e.deltaX) { // pinch, or a real mouse wheel: zoom about the pointer
