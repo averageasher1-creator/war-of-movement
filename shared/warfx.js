@@ -4,7 +4,7 @@ globalThis.WarFX = (map) => {
   'use strict';
   const R = Math.random, r = (a, b) => a + (b - a) * R(), TAU = Math.PI * 2, WIND = [2.4, -1.5], fires = []; let shake = 0, big = 1; // big: how much larger than life, when the map is far away
   const SMOKE = [0.1, 0.088, 0.078], DUST = [0.2, 0.165, 0.125], FLAME = [1, 0.55, 0.22], FX = {
-    look(z) { big = Math.max(1, 1.35 / z); }, get shake() { return shake; }, calm(dt) { shake *= Math.exp(-dt / 170); if (shake < 0.05) shake = 0; }, jolt(v) { shake = Math.min(16, shake + v); },
+    look(z) { big = Math.max(1, 2.1 / z); }, get shake() { return shake; }, calm(dt) { shake *= Math.exp(-dt / 170); if (shake < 0.05) shake = 0; }, jolt(v) { shake = Math.min(16, shake + v); },
     puff(x, y, s, o = {}) { map.add({ k: 'smoke', x, y, w: s * big, grow: o.grow || 1.8, vx: WIND[0] + r(-1, 1), vy: WIND[1] + r(-1, 1), turn: r(0, TAU), spin: r(-0.2, 0.2), dur: o.dur || r(2600, 5200), col: o.col || SMOKE, a: o.a || 0.5, wait: o.wait || 0, air: o.air }); },
     light(x, y, s, a, dur, col = FLAME, wait = 0, hold) { map.add({ k: 'light', x, y, w: s * big, dur, col, a, wait, hold }); map.add({ k: 'glow', x, y, w: s * big * 0.62, dur, col, a: a * 0.13, wait, hold }); }, // on the ground, and in the smoke that hangs over it
     boom(x, y, s = 5, o = {}) { const w = o.wait || 0, b = s * big; // a shell going off: light first, then fire, earth and smoke
