@@ -4,7 +4,10 @@
 Barlow and Barlow Condensed (SIL Open Font License), Anton (SIL Open Font License), Special Elite (Apache 2.0). See `shared/fonts/OFL.txt`.
 
 ## Sound and music
-All of it is made in the browser by `shared/sound.js`. There are no recordings.
+Real recordings, all CC0 (public domain, no credit required), cut into short clips in `shared/sfx/`.
+- Guns, explosions, small arms, radio, bell and clicks: the Red Library, film sound effects from USC Cinema and the Sunset Editorial collection. https://archive.org/details/Red_Library_Explosions
+- Strings, brass and drums: VSCO 2 Community Edition by Versilian Studios. https://github.com/sgossner/VSCO-2-CE
+- The music is written by `shared/sound.js` while you play, on those instruments.
 
 ## Pictures and map
 The map is hand-drawn and not survey data. The ground is painted from it, and the metal, icons, figures and full-screen pictures are drawn by the game itself. No outside pictures are used.
